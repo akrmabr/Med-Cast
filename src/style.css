@@ -133,3 +133,30 @@ input,select,textarea{font-size:16px}
 .greenroom-warning{text-align:center;color:#ffd28a;font-size:10px;margin:12px 0 0}
 .greenroom-bottom{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin-top:18px;color:#bca9ca;font-size:10px}.greenroom-bottom button{border:0;background:transparent;color:#f0c3ff;text-decoration:underline;font-size:10px;cursor:pointer}
 @media(max-width:650px){.greenroom-backdrop{padding:0;align-items:stretch}.greenroom{max-height:none;min-height:100vh;width:100%;border-radius:0;padding:18px 14px 28px}.greenroom-top{margin-bottom:24px}.greenroom-back span{display:none}.greenroom-brand{margin-right:auto;margin-left:10px}.greenroom-ready{font-size:7px;padding:7px}.greenroom-title{margin-bottom:17px}.greenroom-title p{font-size:11px}.greenroom-stage{padding:12px 9px 10px}.greenroom-people{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.greenroom-person{padding:11px 5px}.greenroom-person strong{font-size:10px}.greenroom-person small{font-size:8px}.greenroom-actions{grid-template-columns:1fr;gap:8px}.greenroom-action{padding:12px}.greenroom-action b{font-size:12px}.greenroom-action small{font-size:9px}.greenroom-action.disabled-action{opacity:.6}.greenroom-stagebar,.greenroom-stagefoot{font-size:7px;letter-spacing:.7px}}
+
+/* Arabic-first interface and right-to-left layout */
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
+:root{font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif}
+html,body,#root{direction:rtl}
+body{font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif}
+button,input,select,textarea{font-family:inherit}
+.shell{direction:rtl}
+.sidebar{text-align:right}
+.brand,.workspace b,.sidebar nav a,.help,.profile{direction:rtl}
+.sidebar nav a{justify-content:flex-start}
+.main{direction:rtl;text-align:right}
+.main header,.sectionhead,.paneltitle,.studiohead,.visualhead,.episodebar,.masterpanel,.recordbar,.musicrow,.musiccontrols,.scenecontrols,.scenetoggles,.visualbody,.clipgrid,.clipactions,.bottomgrid{direction:rtl}
+.crumb,.tinylabel,.capacity,.livepill,.quality,.ch-num,.state,.meterlabel,.gain,.fieldlabel,.storageinfo,.formatnote{letter-spacing:0}
+input,select,textarea{direction:rtl;text-align:right}
+input[type=range],input[type=color],input[type=checkbox],input[type=file]{direction:ltr}
+input[type=url],input[type=number]{direction:ltr;text-align:left}
+.mobile-nav{direction:rtl}
+.greenroom{direction:rtl;text-align:right}
+.greenroom-top,.greenroom-stagebar,.greenroom-stagefoot,.greenroom-actions,.greenroom-bottom{direction:rtl}
+.greenroom-back{direction:rtl}
+.greenroom-action{text-align:right;direction:rtl}
+.greenroom-action>strong{transform:rotate(180deg)}
+.greenroom-brand{direction:ltr}
+.greenroom-title{text-align:center}
+.greenroom-person{text-align:center}
+@media(max-width:650px){.sidebar{right:0;left:auto}.greenroom-brand{margin-left:0;margin-right:auto}}
