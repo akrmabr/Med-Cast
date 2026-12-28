@@ -135,10 +135,10 @@ input,select,textarea{font-size:16px}
 @media(max-width:650px){.greenroom-backdrop{padding:0;align-items:stretch}.greenroom{max-height:none;min-height:100vh;width:100%;border-radius:0;padding:18px 14px 28px}.greenroom-top{margin-bottom:24px}.greenroom-back span{display:none}.greenroom-brand{margin-right:auto;margin-left:10px}.greenroom-ready{font-size:7px;padding:7px}.greenroom-title{margin-bottom:17px}.greenroom-title p{font-size:11px}.greenroom-stage{padding:12px 9px 10px}.greenroom-people{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.greenroom-person{padding:11px 5px}.greenroom-person strong{font-size:10px}.greenroom-person small{font-size:8px}.greenroom-actions{grid-template-columns:1fr;gap:8px}.greenroom-action{padding:12px}.greenroom-action b{font-size:12px}.greenroom-action small{font-size:9px}.greenroom-action.disabled-action{opacity:.6}.greenroom-stagebar,.greenroom-stagefoot{font-size:7px;letter-spacing:.7px}}
 
 /* Arabic-first interface and right-to-left layout */
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
-:root{font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif}
+
+:root{font-family:Tahoma,Arial,sans-serif}
 html,body,#root{direction:rtl}
-body{font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif}
+body{font-family:Tahoma,Arial,sans-serif}
 button,input,select,textarea{font-family:inherit}
 .shell{direction:rtl}
 .sidebar{text-align:right}
