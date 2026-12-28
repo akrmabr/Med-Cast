@@ -71,7 +71,7 @@ export default async function handler(req, res) {
     const token = await accessToken.toJwt();
     const serverUrl = LIVEKIT_URL.startsWith("wss://")
       ? LIVEKIT_URL
-      : "wss://" + LIVEKIT_URL.replace(/^https?:\\/\\//, "");
+      : "wss://" + LIVEKIT_URL.replace("https://", "").replace("http://", "");
 
     return res.status(200).json({
       serverUrl,
