@@ -1,0 +1,36 @@
+# Changelog
+
+## 0.12.0 — Google Meet remote guest workflow
+- Added a Google Meet invitation-link field with validation and an open-meeting action.
+- Added a copyable remote-guest preparation checklist.
+- Added a mobile navigation shortcut and desktop navigation entry for the Meet workflow.
+- Documented the current integration boundary: no direct Meet participant-audio ingest, meeting control API, or automated streaming bridge is implemented in this release.
+- Updated the PWA shell cache version.
+
+
+## 0.9.0 — Mixer and short-form clip workflow
+
+- Added functional Program Mix Mute/Solo faders independent of isolated microphone tracks.
+- Added master output gain for the final mixed program recording.
+- Added local WebM short-clip rendering from saved studio videos with vertical, square and landscape output layouts.
+- Added storage quota usage display when supported by the browser.
+- Pinned core toolchain versions for reproducible installs.
+- Updated offline service-worker cache version and release documentation.
+
+## 0.8.0
+
+- Added per-microphone high-pass filtering, compression and software gain.
+- Added browser noise-suppression capture option and studio appearance controls.
+
+## 0.10.0
+- Added ordered, incremental IndexedDB chunk persistence for isolated microphone tracks and Program Mix.
+- Added interrupted audio-session discovery and a recovery action that rebuilds available WebM tracks.
+- Added cleanup of temporary recovery chunks after successful normal finalization.
+- Documented best-effort recovery limits and that visual video capture is not yet crash-recoverable.
+
+## 0.11.0 — Phone-first PWA
+- Added mobile bottom navigation and phone-optimized layouts, touch targets and safe-area spacing.
+- Added 192px and 512px install icons for Android PWA installation.
+- Updated manifest and service-worker registration to work from domain roots and project subpaths.
+- Documented Android-first operation and the shared desktop browser experience.
+- No device-level install or microphone test is claimed until verified on actual hardware.
