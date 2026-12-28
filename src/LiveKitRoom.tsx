@@ -28,6 +28,11 @@ export default function LiveKitRoomPanel({ episode }: Props) {
       if(!/^[a-zA-Z0-9_-]{3,64}$/.test(safeRoom))throw new Error('اسم الغرفة يجب أن يكون 3–64 حرفاً إنجليزياً أو رقماً أو _ أو -');
       if(!safeName)throw new Error('اكتب اسم المشارك.');
       const identity='guest_'+Math.random().toString(36).slice(2,10);
+      setStatus('جارٍ فحص مفاتيح LiveKit واتصال الخادم…');
+      const diagnosticResponse=await fetch('/api/livekit/token',{method:'POST',headers:{'content-type':'application/json','x-medcast-studio-password':password},body:JSON.stringify({diagnostic:true})});
+      const diagnosticData=await diagnosticResponse.json() as {diagnostic?:string;message?:string};
+      if(!diagnosticResponse.ok||diagnosticData.diagnostic!=='passed')throw new Error(diagnosticData.message||'فشل فحص بيانات LiveKit.');
+      setStatus('المفاتيح مقبولة من LiveKit. جارٍ إصدار رمز دخول الغرفة…');
       const response=await fetch('/api/livekit/token',{method:'POST',headers:{'content-type':'application/json','x-medcast-studio-password':password},body:JSON.stringify({room:safeRoom,identity,name:safeName})});
       const data=await response.json() as TokenResponse & {error?:string;message?:string};
       if(!response.ok)throw new Error(data.message||data.error||'تعذر إصدار رمز الاتصال. تحقق من كلمة مرور الاستوديو وإعدادات الخادم.');
