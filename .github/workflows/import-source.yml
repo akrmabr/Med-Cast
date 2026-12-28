@@ -3,8 +3,6 @@ name: Import MED CAST source ZIP
 on:
   push:
     branches: [main]
-    paths:
-      - MED-CAST-Studio-v0.12.0.zip
   workflow_dispatch:
 
 permissions:
@@ -18,12 +16,18 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Validate and extract source archive
+      - name: Find, validate and extract source archive
         shell: bash
         run: |
           set -euo pipefail
-          archive="MED-CAST-Studio-v0.12.0.zip"
-          test -f "$archive"
+          shopt -s nullglob
+          archives=(MED-CAST-Studio-v0.12.0*.zip)
+          if [ "${#archives[@]}" -eq 0 ]; then
+            echo "No MED CAST v0.12.0 source ZIP found; nothing to import."
+            exit 0
+          fi
+          archive="${archives[0]}"
+          echo "Importing $archive"
           if unzip -Z1 "$archive" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
             echo "Unsafe archive path detected."
             exit 1
@@ -46,7 +50,7 @@ jobs:
           [ ! -f "$src/.gitignore" ] || cp "$src/.gitignore" .
           mkdir -p docs
           [ ! -f "$src/docs/QA-STATUS-v0.12.0.md" ] || cp "$src/docs/QA-STATUS-v0.12.0.md" docs/
-          rm -f MED-CAST-Studio-v0.12.0.zip
+          rm -f MED-CAST-Studio-v0.12.0*.zip
       - name: Commit imported source
         run: |
           git config user.name "github-actions[bot]"
