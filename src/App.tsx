@@ -248,7 +248,7 @@ export default function App(){
       <BroadcastPanel selected={selectedLivePlatforms} canvasRef={canvasRef} getProgramAudio={ensureProgramAudio} />
       <div className="live-selected-count">تم اختيار {selectedLivePlatforms.length} من المنصات لهذا البث</div>
       <button type="button" className="live-connect-accounts" disabled={selectedLivePlatforms.length===0} onClick={openSelectedPlatformSetup}>فتح مركز ربط الحسابات وإعداد البث{selectedLivePlatforms.length===1?` · ${platformSetupLinks[selectedLivePlatforms[0] as keyof typeof platformSetupLinks]?.label||''}`:selectedLivePlatforms.length>1?` · ${platformSetupLinks[selectedLivePlatforms[0] as keyof typeof platformSetupLinks]?.label||'أول منصة محددة'}`:''} <ExternalLink size={15}/></button>
-      <div className="live-notice"><b>حالة الربط</b><p>اختيار المنصات أصبح جاهزاً في الواجهة، لكن الإرسال المباشر لم يُفعّل بعد. قبل بدء البث الحقيقي سنحتاج ربط حساباتك وخادم البث، ثم اختبار كل منصة. المنصات التي لم تكتمل صلاحياتها ستظهر «تحتاج ربطاً» ولن يبدأ الإرسال إليها.</p></div>
+      <div className="live-notice"><b>حالة الربط</b><p>مسار البث من مخرج الاستوديو إلى LiveKit Egress موجود في المشروع. اختر المنصات، ثم أدخل لكل منصة رابط RTMP/RTMPS ومفتاح البث الصادرين من حسابك داخل لوحة البث أعلاه. اتصال LiveKit وحده لا يبدأ البث الخارجي؛ لا تعتبر المنصة مباشرة حتى تظهر حالتها «مباشر». نجاح الإرسال الفعلي يعتمد على صلاحية RTMP في حساب المنصة وخطة LiveKit واختبار الوجهة.</p></div>
     </section>
     <div className="greenroom-bottom"><span>يمكنك الرجوع للإعدادات لتعديل صور المشاركين وأسمائهم.</span><button onClick={()=>{setShowLiveRoom(false);setShowGreenRoom(true)}}>العودة لغرفة الاستوديو</button></div>
   </section></div>}
