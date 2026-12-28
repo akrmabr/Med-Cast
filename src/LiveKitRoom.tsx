@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
 
 type TokenResponse = { serverUrl: string; token: string; room: string; identity: string; expiresAt: number };
-type Props = { episode: string };
+type Props = { episode: string; onRemoteAudio: (id: string, track: MediaStreamTrack | null) => void };
 
-export default function LiveKitRoomPanel({ episode }: Props) {
+export default function LiveKitRoomPanel({ episode, onRemoteAudio }: Props) {
   const [password,setPassword]=useState('');
   const [roomName,setRoomName]=useState('medcast-live-room');
   const [displayName,setDisplayName]=useState('مضيف MED CAST');
@@ -46,9 +46,10 @@ export default function LiveKitRoomPanel({ episode }: Props) {
           element.autoplay=true;
           element.dataset.participant=participant.identity;
           audioRef.current.appendChild(element);
+          onRemoteAudio(publication.trackSid,track.mediaStreamTrack);
         }
       });
-      room.on(RoomEvent.TrackUnsubscribed,(track)=>track.detach().forEach(el=>el.remove()));
+      room.on(RoomEvent.TrackUnsubscribed,(track,publication)=>{onRemoteAudio(publication.trackSid,null);track.detach().forEach(el=>el.remove());});
       room.on(RoomEvent.Disconnected,()=>{setConnected(false);setMicOn(false);setParticipants(0);setStatus('انقطع الاتصال بالغرفة.');});
       await room.connect(data.serverUrl,data.token);
       setConnected(true);

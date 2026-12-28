@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import BroadcastPanel from './BroadcastPanel';
 import LiveKitRoom from './LiveKitRoom';
 import {
   Activity, AudioLines, Mic, Mic2, Settings, SlidersHorizontal, Plus, Play, Square,
@@ -115,6 +116,18 @@ export default function App(){
   function setChannelGain(id:number,value:number){const next=people.map(p=>p.id===id?{...p,gain:value}:p);setPeople(next);const input=gainNodes.current[id];if(input){const now=input.context.currentTime;input.gain.setTargetAtTime(value/50,now,.02)}applyMixerGains(next)}
   async function chooseMusic(file?:File){if(!file)return;if(running||visualRecording){setMusicStatus('إيقاف التسجيل before replacing the background music.');return}if(!file.type.startsWith('audio/')&&!['mp3','wav','m4a','aac','ogg','flac'].includes(file.name.toLowerCase().split('.').pop()||'')){setMusicStatus('يرجى اختيار ملف صوتي مدعوم.');return}try{await storeMusicAsset(file);if(musicObjectUrl.current)URL.revokeObjectURL(musicObjectUrl.current);const url=URL.createObjectURL(file);musicObjectUrl.current=url;setMusicUrl(url);setMusicName(file.name);setMusicStatus('تم حفظ الموسيقى محلياً — استمع إليها واضبط مستوى صوت منخفضاً.');setMusicEnabled(true);musicSettings.current.enabled=true}catch{setMusicStatus('تعذر حفظ الملف محلياً. تحقق من صلاحية التخزين والمساحة المتاحة.')}}
   function setMusicLevel(value:number){setMusicVolume(value);musicSettings.current.volume=value;if(musicGain.current){const ctx=musicGain.current.context;musicGain.current.gain.setTargetAtTime(musicSettings.current.enabled?value/100:0,ctx.currentTime,.08)}}
+  const remoteSources=useRef<Record<string,MediaStreamAudioSourceNode>>({});
+  const remoteAudio=useRef(async(_id:string,_track:MediaStreamTrack|null)=>{});
+  remoteAudio.current=async(id,track)=>{
+    remoteSources.current[id]?.disconnect();delete remoteSources.current[id];
+    if(!track)return;
+    const musicWasPaused=musicElement.current?.paused;
+    await ensureProgramAudio();
+    if(musicWasPaused)musicElement.current?.pause();
+    if(track.readyState!=='live')return;
+    const source=programContext.current!.createMediaStreamSource(new MediaStream([track]));
+    source.connect(masterCompressor.current!);remoteSources.current[id]=source;
+  };
   async function ensureProgramAudio(){
     if(!programContext.current){
       const ctx=new AudioContext();programContext.current=ctx;
@@ -231,7 +244,8 @@ export default function App(){
         <button type="button" aria-pressed={selectedLivePlatforms.includes('facebook')} className={`live-platform facebook ${selectedLivePlatforms.includes('facebook')?'platform-selected':''}`} onClick={()=>setSelectedLivePlatforms(v=>v.includes('facebook')?v.filter(x=>x!=='facebook'):[...v,'facebook'])}><span className="platform-mark">f</span><span><b>فيسبوك لايف</b><small>اختر هذه المنصة لهذا البث</small></span><span className="platform-check">{selectedLivePlatforms.includes('facebook')?'✓':'+'}</span></button>
         <button type="button" aria-pressed={selectedLivePlatforms.includes('youtube')} className={`live-platform youtube ${selectedLivePlatforms.includes('youtube')?'platform-selected':''}`} onClick={()=>setSelectedLivePlatforms(v=>v.includes('youtube')?v.filter(x=>x!=='youtube'):[...v,'youtube'])}><span className="platform-mark">▶</span><span><b>يوتيوب لايف</b><small>اختر هذه المنصة لهذا البث</small></span><span className="platform-check">{selectedLivePlatforms.includes('youtube')?'✓':'+'}</span></button>
       </div>
-      <LiveKitRoom episode={episode} />
+      <LiveKitRoom episode={episode} onRemoteAudio={(id,track)=>void remoteAudio.current(id,track)} />
+      <BroadcastPanel selected={selectedLivePlatforms} canvasRef={canvasRef} getProgramAudio={ensureProgramAudio} />
       <div className="live-selected-count">تم اختيار {selectedLivePlatforms.length} من المنصات لهذا البث</div>
       <button type="button" className="live-connect-accounts" disabled={selectedLivePlatforms.length===0} onClick={openSelectedPlatformSetup}>فتح مركز ربط الحسابات وإعداد البث{selectedLivePlatforms.length===1?` · ${platformSetupLinks[selectedLivePlatforms[0] as keyof typeof platformSetupLinks]?.label||''}`:selectedLivePlatforms.length>1?` · ${platformSetupLinks[selectedLivePlatforms[0] as keyof typeof platformSetupLinks]?.label||'أول منصة محددة'}`:''} <ExternalLink size={15}/></button>
       <div className="live-notice"><b>حالة الربط</b><p>اختيار المنصات أصبح جاهزاً في الواجهة، لكن الإرسال المباشر لم يُفعّل بعد. قبل بدء البث الحقيقي سنحتاج ربط حساباتك وخادم البث، ثم اختبار كل منصة. المنصات التي لم تكتمل صلاحياتها ستظهر «تحتاج ربطاً» ولن يبدأ الإرسال إليها.</p></div>
