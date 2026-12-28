@@ -1,21 +1,5 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-
-const json = (statusCode, payload) => ({
-  statusCode,
-  headers: {
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store, max-age=0",
-    "X-Content-Type-Options": "nosniff",
-  },
-  body: JSON.stringify(payload),
-});
-
-const base64url = (value) =>
-  Buffer.from(typeof value === "string" ? value : JSON.stringify(value))
-    .toString("base64")
-    .replace(/=/g, "")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_");
+import { timingSafeEqual } from "node:crypto";
+import { AccessToken } from "livekit-server-sdk";
 
 const safeEqual = (provided, expected) => {
   const a = Buffer.from(provided || "");
@@ -25,17 +9,18 @@ const safeEqual = (provided, expected) => {
 
 export default async function handler(req, res) {
   if (req.method === "GET") {
-    const configured = Boolean(
+    const livekitConfigured = Boolean(
       process.env.LIVEKIT_URL &&
       process.env.LIVEKIT_API_KEY &&
-      process.env.LIVEKIT_API_SECRET &&
-      process.env.MEDCAST_STUDIO_PASSWORD
+      process.env.LIVEKIT_API_SECRET
     );
+    const studioPasswordConfigured = Boolean(process.env.MEDCAST_STUDIO_PASSWORD);
+    const configured = livekitConfigured && studioPasswordConfigured;
     return res.status(configured ? 200 : 503).json({
       service: "med-cast-livekit-token",
       status: configured ? "configured" : "needs_environment",
-      livekitConfigured: Boolean(process.env.LIVEKIT_URL && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET),
-      studioPasswordConfigured: Boolean(process.env.MEDCAST_STUDIO_PASSWORD),
+      livekitConfigured,
+      studioPasswordConfigured,
     });
   }
 
@@ -69,34 +54,33 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Participant identity must be 3–64 characters (letters, numbers, _ or -)." });
   }
 
-  const now = Math.floor(Date.now() / 1000);
-  const header = { alg: "HS256", typ: "JWT" };
-  const claims = {
-    iss: LIVEKIT_API_KEY,
-    sub: identity,
-    name: displayName || identity,
-    nbf: now - 5,
-    iat: now,
-    exp: now + 10 * 60,
-    jti: randomUUID(),
-    video: {
+  try {
+    const accessToken = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
+      identity,
+      name: displayName || identity,
+      ttl: "10m",
+    });
+    accessToken.addGrant({
       roomJoin: true,
       room,
       canPublish: true,
       canSubscribe: true,
       canPublishData: true,
-    },
-  };
+    });
 
-  const unsigned = base64url(header) + "." + base64url(claims);
-  const signature = createHmac("sha256", LIVEKIT_API_SECRET).update(unsigned).digest("base64")
-    .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+    const token = await accessToken.toJwt();
+    const serverUrl = LIVEKIT_URL.startsWith("wss://")
+      ? LIVEKIT_URL
+      : "wss://" + LIVEKIT_URL.replace(/^https?:\\/\\//, "");
 
-  return res.status(200).json({
-    serverUrl: LIVEKIT_URL.startsWith("wss://") ? LIVEKIT_URL : "wss://" + LIVEKIT_URL.replace(/^https?:\/\//, ""),
-    token: unsigned + "." + signature,
-    expiresAt: new Date((now + 10 * 60) * 1000).toISOString(),
-    room,
-    identity,
-  });
+    return res.status(200).json({
+      serverUrl,
+      token,
+      room,
+      identity,
+    });
+  } catch (error) {
+    console.error("LiveKit token generation failed:", error);
+    return res.status(500).json({ error: "Could not generate a LiveKit access token." });
+  }
 }
