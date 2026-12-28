@@ -3,6 +3,8 @@ name: Import MED CAST source ZIP
 on:
   push:
     branches: [main]
+    paths:
+      - 'MED-CAST-Studio-v0.12.0*.zip'
   workflow_dispatch:
 
 permissions:
