@@ -41,3 +41,8 @@ The repository includes `.github/workflows/deploy.yml`. In GitHub, open **Settin
 
 ## Verification
 Do not treat a deployment as successful until the GitHub Actions workflow is green and the published URL has been tested on Android Chrome and a desktop browser.
+
+
+## Source status
+
+The application source is now imported into the repository. GitHub Actions builds and deploys the PWA on pushes to `main`.
