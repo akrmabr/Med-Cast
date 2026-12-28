@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import LiveKitRoom from './LiveKitRoom';
 import {
   Activity, AudioLines, Mic, Mic2, Settings, SlidersHorizontal, Plus, Play, Square,
   Headphones, FolderOpen, ChevronDown, Clock3, CircleHelp, LayoutDashboard, Library,
@@ -212,6 +213,7 @@ export default function App(){
         <button type="button" aria-pressed={selectedLivePlatforms.includes('facebook')} className={`live-platform facebook ${selectedLivePlatforms.includes('facebook')?'platform-selected':''}`} onClick={()=>setSelectedLivePlatforms(v=>v.includes('facebook')?v.filter(x=>x!=='facebook'):[...v,'facebook'])}><span className="platform-mark">f</span><span><b>فيسبوك لايف</b><small>اختر هذه المنصة لهذا البث</small></span><span className="platform-check">{selectedLivePlatforms.includes('facebook')?'✓':'+'}</span></button>
         <button type="button" aria-pressed={selectedLivePlatforms.includes('youtube')} className={`live-platform youtube ${selectedLivePlatforms.includes('youtube')?'platform-selected':''}`} onClick={()=>setSelectedLivePlatforms(v=>v.includes('youtube')?v.filter(x=>x!=='youtube'):[...v,'youtube'])}><span className="platform-mark">▶</span><span><b>يوتيوب لايف</b><small>اختر هذه المنصة لهذا البث</small></span><span className="platform-check">{selectedLivePlatforms.includes('youtube')?'✓':'+'}</span></button>
       </div>
+      <LiveKitRoom episode={episode} />
       <div className="live-selected-count">تم اختيار {selectedLivePlatforms.length} من المنصات لهذا البث</div>
       <button type="button" className="live-connect-accounts" onClick={()=>window.open('https://www.tiktok.com/live/creator-center','_blank','noopener,noreferrer')}>فتح مركز ربط الحسابات وإعداد البث <ExternalLink size={15}/></button>
       <div className="live-notice"><b>حالة الربط</b><p>اختيار المنصات أصبح جاهزاً في الواجهة، لكن الإرسال المباشر لم يُفعّل بعد. قبل بدء البث الحقيقي سنحتاج ربط حساباتك وخادم البث، ثم اختبار كل منصة. المنصات التي لم تكتمل صلاحياتها ستظهر «تحتاج ربطاً» ولن يبدأ الإرسال إليها.</p></div>
