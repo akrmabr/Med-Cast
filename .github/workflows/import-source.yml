@@ -1,0 +1,60 @@
+name: Import MED CAST source ZIP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - MED-CAST-Studio-v0.12.0.zip
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate and extract source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="MED-CAST-Studio-v0.12.0.zip"
+          test -f "$archive"
+          if unzip -Z1 "$archive" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "Unsafe archive path detected."
+            exit 1
+          fi
+          mkdir -p /tmp/medcast-source
+          unzip -q "$archive" -d /tmp/medcast-source
+          test -f /tmp/medcast-source/package.json
+          test -f /tmp/medcast-source/src/App.tsx
+          test -f /tmp/medcast-source/src/main.tsx
+          test -f /tmp/medcast-source/vite.config.ts
+      - name: Import application files without replacing repository workflows
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="/tmp/medcast-source"
+          cp -a "$src/src" .
+          cp -a "$src/public" .
+          cp "$src/package.json" "$src/index.html" "$src/vite.config.ts" "$src/tsconfig.json" .
+          [ ! -f "$src/CHANGELOG.md" ] || cp "$src/CHANGELOG.md" .
+          [ ! -f "$src/.gitignore" ] || cp "$src/.gitignore" .
+          mkdir -p docs
+          [ ! -f "$src/docs/QA-STATUS-v0.12.0.md" ] || cp "$src/docs/QA-STATUS-v0.12.0.md" docs/
+          rm -f MED-CAST-Studio-v0.12.0.zip
+      - name: Commit imported source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+            exit 0
+          fi
+          git commit -m "Import MED CAST v0.12.0 application source"
+          git push
