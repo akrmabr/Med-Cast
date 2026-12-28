@@ -13,6 +13,7 @@ MED CAST is an audio-first podcast production workspace. It records selected mic
 - Local media library, recovery drafts, WAV export and short-form WebM clip rendering.
 - Google Meet helper workflow: open a meeting link and copy a guest setup checklist. This is not a direct Meet API/audio integration.
 - Responsive PWA layout for Android phones, tablets and desktop browsers.
+- Initial LiveKit token API: server-side short-lived room tokens protected by a studio passphrase.
 
 ## Run
 ```bash
@@ -20,6 +21,17 @@ npm install
 npm run dev
 npm run build
 ```
+
+## Vercel LiveKit setup
+Configure these environment variables for **Production and Preview** in Vercel:
+- `LIVEKIT_URL`: the LiveKit project URL, e.g. `wss://your-project.livekit.cloud`.
+- `LIVEKIT_API_KEY`: LiveKit API key.
+- `LIVEKIT_API_SECRET`: LiveKit API secret (server-side only; never use a `VITE_` prefix).
+- `MEDCAST_STUDIO_PASSWORD`: a separate, strong studio passphrase (at least 24 random characters). This is required to authorize token requests and must not be the LiveKit API secret.
+
+After changing environment variables, redeploy the project. Check `/api/livekit/token` with GET: it reports configuration booleans only and never returns credentials. POST requires the `x-medcast-studio-password` header and a JSON body with `room`, `identity`, and optional `name`. Tokens expire after 10 minutes and grant publish/subscribe only to the requested room.
+
+**Security:** keep all LiveKit credentials and the studio passphrase in Vercel server-side environment variables. Never commit them, put them in frontend code, or share them in chat. Rotate any credential that is exposed.
 
 ## Deploy with GitHub Pages
 The repository includes `.github/workflows/deploy.yml`. In GitHub, open **Settings → Pages** and choose **GitHub Actions** as the deployment source. Pushes to `main` then build and deploy the PWA.
@@ -36,13 +48,11 @@ The repository includes `.github/workflows/deploy.yml`. In GitHub, open **Settin
 - Android may suspend browser work in the background; keep MED CAST foregrounded during long recordings.
 - IndexedDB is local browser storage, not a permanent backup.
 - Google Meet is currently a helper workflow only; remote audio is not imported automatically.
-- TikTok, Facebook and YouTube live streaming / cloud RTMP relay are not implemented yet.
+- TikTok, Facebook and YouTube live streaming / cloud RTMP relay are not implemented yet. The LiveKit token endpoint is only the first backend building block; it does not itself connect a browser room or publish RTMP.
 - MP4/H.264 transcoding and native desktop packaging are not included.
 
 ## Verification
-Do not treat a deployment as successful until the GitHub Actions workflow is green and the published URL has been tested on Android Chrome and a desktop browser.
-
+Do not treat a deployment as successful until the Vercel deployment is READY, the token endpoint health check is configured, and room connection/publishing is tested on Android Chrome and a desktop browser.
 
 ## Source status
-
-The application source is now imported into the repository. GitHub Actions builds and deploys the PWA on pushes to `main`.
+The application source is imported into this repository. Vercel deploys the web app and serverless API functions from pushes to `main`.
