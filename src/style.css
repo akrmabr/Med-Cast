@@ -204,3 +204,12 @@ input[type=url],input[type=number]{direction:ltr;text-align:left}
 .live-platform{padding:12px}
 .live-connect-heading b{font-size:14px}
 }
+
+.live-platforms button{font:inherit;text-align:right;cursor:pointer;width:100%}
+.live-platforms button:hover{border-color:#d5a7f5;background:#342348}
+.live-platform.platform-selected{border-color:#c38be9;background:linear-gradient(130deg,#56336d,#261d3b);box-shadow:inset 0 0 0 1px #c38be955}
+.platform-check{width:25px;height:25px;flex:0 0 25px;border-radius:50%;display:grid;place-items:center;background:#ffffff16;color:#fff;font-weight:800}
+.platform-selected .platform-check{background:#8d4eb4;color:#fff}
+.live-selected-count{text-align:right;color:#e3d0f0;font-size:12px;margin-top:12px}
+.live-connect-accounts{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;padding:12px;border:1px solid #ffffff2a;border-radius:12px;background:#ffffff10;color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.live-connect-accounts:hover{background:#ffffff1b}
