@@ -89,7 +89,7 @@ export default function App(){
     // TikTok is deliberately opened in Chrome on Android, not the TikTok app.
     const intentUrl=platform==='tiktok'
       ? `intent://www.tiktok.com/live/creator-center#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(target.url)};end`
-      : `intent://${target.url.replace(/^https?:\\/\\//,'')}#Intent;scheme=https;package=${target.packageName};S.browser_fallback_url=${encodeURIComponent(target.url)};end`;
+      : `intent://${new URL(target.url).host}${new URL(target.url).pathname}#Intent;scheme=https;package=${target.packageName};S.browser_fallback_url=${encodeURIComponent(target.url)};end`;
     const opened=window.open(isAndroid?intentUrl:target.url,'_blank','noopener,noreferrer');
     if(!opened)setMeetStatus('قد يمنع المتصفح فتح نافذة جديدة. اسمح بالنوافذ المنبثقة ثم اضغط الزر مرة أخرى.');
     else setMeetStatus(`جارٍ فتح مركز إعداد ${target.label}. ${selectedLivePlatforms.length>1?'تم فتح أول منصة محددة؛ افتح بقية المنصات واحدة تلو الأخرى.':''}`);
