@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "MED CAST — Professional Medical Podcast Studio",
-  "short_name": "MED CAST",
-  "description": "Offline-first medical podcast recording and visual production studio.",
+  "name": "ميد كاست — استوديو البودكاست الطبي",
+  "short_name": "ميد كاست",
+  "description": "استوديو احترافي لتسجيل الحلقات والحوارات الطبية وإنتاجها، مع حفظ التسجيلات محلياً.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
