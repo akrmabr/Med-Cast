@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   Activity, AudioLines, Mic, Mic2, Settings, SlidersHorizontal, Plus, Play, Square,
   Headphones, FolderOpen, ChevronDown, Clock3, CircleHelp, LayoutDashboard, Library,
-  Users, Download, Waveform, Radio, Video, ImagePlus, Save, Eye, CircleStop, Music2, Volume2, Trash2, Scissors, VolumeX, Volume1, Film, ExternalLink, Copy, UsersRound, Link2
+  Users, Download, Radio, Video, ImagePlus, Save, Eye, CircleStop, Music2, Volume2, Trash2, Scissors, VolumeX, Volume1, Film, ExternalLink, Copy, UsersRound, Link2
 } from 'lucide-react';
 
 type Person = { id:number; name:string; role:string; image:string; device:string; gain:number; muted:boolean; solo:boolean; active:boolean; level:number; recording:boolean };
