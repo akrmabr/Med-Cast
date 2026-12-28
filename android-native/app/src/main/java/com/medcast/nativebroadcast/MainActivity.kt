@@ -9,6 +9,9 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.view.ViewGroup
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.app.ActivityCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -49,6 +52,11 @@ class MainActivity : ComponentActivity() {
                     return@setOnClickListener
                 }
                 val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 410)
+                    status.text = "اسمح باستخدام الميكروفون ثم اضغط بدء البث مرة أخرى."
+                    return@setOnClickListener
+                }
                 capture.launch(manager.createScreenCaptureIntent())
             }
         }
