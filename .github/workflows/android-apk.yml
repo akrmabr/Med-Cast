@@ -68,7 +68,7 @@ jobs:
           ]
           missing = [line for line in permissions if line not in s]
           if missing:
-              s = s.replace(marker, marker + '\\n' + '\\n'.join(missing), 1)
+              s = s.replace(marker, marker + '\n' + '\n'.join(missing), 1)
           p.write_text(s)
           PY
 
