@@ -19,10 +19,13 @@
     "react-dom": "18.3.1",
     "lucide-react": "^0.468.0",
     "livekit-client": "^2.15.6",
-    "livekit-server-sdk": "^2.13.3"
+    "livekit-server-sdk": "^2.13.3",
+    "@capacitor/core": "^7.4.3"
   },
   "devDependencies": {
     "@types/react": "18.3.18",
-    "@types/react-dom": "18.3.5"
+    "@types/react-dom": "18.3.5",
+    "@capacitor/cli": "^7.4.3",
+    "@capacitor/android": "^7.4.3"
   }
 }
