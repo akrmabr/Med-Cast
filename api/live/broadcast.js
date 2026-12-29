@@ -65,7 +65,7 @@ export default async function handler(req, res) {
     const egress = await client.startParticipantEgress(
       ROOM, ROOM,
       { stream: new StreamOutput({ protocol: StreamProtocol.RTMP, urls }) },
-      { encodingOptions: EncodingOptionsPreset.H264_720P_30 },
+      { encodingOptions: EncodingOptionsPreset.PORTRAIT_H264_720P_30 },
     );
     return res.status(200).json(describe(egress));
   } catch (error) {
