@@ -5,7 +5,7 @@ const ROOM = "medcast-program";
 const HOSTS = {
   youtube: /(^|\.)youtube\.com$/,
   facebook: /(^|\.)facebook\.com$/,
-  tiktok: /(^|\\.)tiktok\\.com$/,
+  tiktok: /(^|\.)tiktok\.com$/,
 };
 const platformOf = (url) => {
   try {
