@@ -1,4 +1,5 @@
 name: Build MED CAST Android APK
+run-name: Build installable MED CAST APK
 
 on:
   workflow_dispatch:
