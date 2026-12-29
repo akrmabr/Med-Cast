@@ -19,6 +19,7 @@ export default function BroadcastPanel({ selected, canvasRef, getProgramAudio }:
   const [since,setSince]=useState(0);
   const [now,setNow]=useState(Date.now());
   const room=useRef<Room|null>(null);
+  const publishedAudioTrack=useRef<MediaStreamTrack|null>(null);
   const egressId=useRef<string|undefined>(undefined);
   const preview=useRef<HTMLVideoElement|null>(null);
   const active=['connecting','live','reconnecting','stopping'].includes(status.state);
@@ -29,7 +30,7 @@ export default function BroadcastPanel({ selected, canvasRef, getProgramAudio }:
     if(!r.ok)throw new Error(data.error||'تعذر الطلب');
     return data;
   };
-  const release=()=>{const r=room.current;room.current=null;if(r){r.localParticipant.videoTrackPublications.forEach(p=>p.track?.mediaStreamTrack.stop());void r.disconnect(false);}setSince(0);};
+  const release=()=>{const r=room.current;room.current=null;if(r){r.localParticipant.videoTrackPublications.forEach(p=>p.track?.mediaStreamTrack.stop());void r.disconnect(false);}publishedAudioTrack.current?.stop();publishedAudioTrack.current=null;setSince(0);};
   const apply=(next:Status)=>{
     egressId.current=next.egressId||egressId.current;setStatus(next);
     if(next.state==='live')setSince(s=>s||Date.now());
@@ -59,7 +60,8 @@ export default function BroadcastPanel({ selected, canvasRef, getProgramAudio }:
       r.on(RoomEvent.Disconnected,()=>{if(room.current===r)setError('انقطع اتصال الاستوديو. اضغط «إيقاف البث» ثم ابدأ من جديد.');});
       await r.connect(serverUrl,token);
       await r.localParticipant.publishTrack(video,{source:Track.Source.Camera,simulcast:false,videoEncoding:{maxBitrate:3_000_000,maxFramerate:30}});
-      await r.localParticipant.publishTrack(audio.clone(),{source:Track.Source.Microphone,dtx:false,audioPreset:{maxBitrate:128_000}});
+      publishedAudioTrack.current=audio.clone();
+      await r.localParticipant.publishTrack(publishedAudioTrack.current,{source:Track.Source.Microphone,dtx:false,audioPreset:{maxBitrate:128_000}});
       apply(await post('/api/live/broadcast',{action:'start',urls}));
     }catch(e){release();setError((e as Error).message);}
     finally{setBusy(false);}
