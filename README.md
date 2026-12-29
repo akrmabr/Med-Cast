@@ -2,14 +2,14 @@
 
 **Current package: v0.12.0** · Phone-first, offline-capable PWA.
 
-MED CAST is an audio-first podcast production workspace. It records selected microphone inputs in the browser, mixes a program output, creates a 16:9 visual scene from participant portraits and voice activity, and stores media locally in IndexedDB.
+MED CAST is an audio-first podcast production workspace. It records selected microphone inputs in the browser, mixes a program output, creates a 9:16 vertical visual scene (720×1280 canvas) from participant portraits and real microphone voice activity, and stores media locally in IndexedDB.
 
 ## Current source features
 - Six configurable microphone channel surfaces (actual simultaneous hardware inputs depend on the device and browser).
 - Per-channel gain, filtering, compression, mute/solo and voice activity display.
 - Separate microphone recordings and a program mix.
 - Background music with level control and voice ducking.
-- Visual scene composer and WebM program capture.
+- Vertical 9:16 visual scene composer and local program capture (browser-supported WebM; MP4 is not guaranteed).
 - Local media library, recovery drafts, WAV export and short-form WebM clip rendering.
 - Google Meet helper workflow: open a meeting link and copy a guest setup checklist. This is not a direct Meet API/audio integration.
 - Responsive PWA layout for Android phones, tablets and desktop browsers.
@@ -48,8 +48,8 @@ The repository includes `.github/workflows/deploy.yml`. In GitHub, open **Settin
 - Android may suspend browser work in the background; keep MED CAST foregrounded during long recordings.
 - IndexedDB is local browser storage, not a permanent backup.
 - Google Meet is currently a helper workflow only; remote audio is not imported automatically.
-- TikTok, Facebook and YouTube live streaming / cloud RTMP relay are not implemented yet. The LiveKit token endpoint is only the first backend building block; it does not itself connect a browser room or publish RTMP.
-- MP4/H.264 transcoding and native desktop packaging are not included.
+- The repository includes a LiveKit-based RTMP Egress workflow and a multi-destination broadcast panel. Actual platform delivery still depends on valid platform RTMP credentials, account eligibility, LiveKit Egress availability/limits, and an end-to-end test for each destination; do not treat configured fields as proof of a successful public stream.
+- Guaranteed MP4/H.264 transcoding and native desktop packaging are not included. Browser recording currently selects supported WebM codecs for local capture.
 
 ## Verification
 Do not treat a deployment as successful until the Vercel deployment is READY, the token endpoint health check is configured, and room connection/publishing is tested on Android Chrome and a desktop browser.
