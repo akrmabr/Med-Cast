@@ -36,13 +36,17 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, MEDCAST_STUDIO_PASSWORD } = process.env;
+  const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, MEDCAST_STUDIO_PASSWORD, MEDCAST_GUEST_PASSWORD } = process.env;
   if (!LIVEKIT_URL || !LIVEKIT_API_KEY || !LIVEKIT_API_SECRET || !MEDCAST_STUDIO_PASSWORD) {
     return res.status(503).json({ error: "LiveKit service is not fully configured." });
   }
 
   const suppliedPassword = req.headers["x-medcast-studio-password"];
-  if (!safeEqual(typeof suppliedPassword === "string" ? suppliedPassword : "", MEDCAST_STUDIO_PASSWORD)) {
+  const supplied = typeof suppliedPassword === "string" ? suppliedPassword : "";
+  const isHost = safeEqual(supplied, MEDCAST_STUDIO_PASSWORD);
+  // Optional: guests can join a room without receiving the password that controls the broadcast.
+  const isGuest = !isHost && Boolean(MEDCAST_GUEST_PASSWORD) && safeEqual(supplied, MEDCAST_GUEST_PASSWORD);
+  if (!isHost && !isGuest) {
     return res.status(401).json({ error: "Studio authorization failed." });
   }
 
@@ -87,6 +91,10 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Participant identity must be 3–64 characters (letters, numbers, _ or -)." });
   }
 
+  if (isGuest && (room === "medcast-program" || !identity.startsWith("guest_"))) {
+    return res.status(403).json({ error: "Guests cannot join the program room." });
+  }
+
   try {
     const accessToken = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
       identity,
@@ -98,7 +106,7 @@ export default async function handler(req, res) {
       room,
       canPublish: true,
       canSubscribe: true,
-      canPublishData: true,
+      canPublishData: isHost,
     });
 
     const token = await accessToken.toJwt();
