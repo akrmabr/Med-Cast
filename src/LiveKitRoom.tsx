@@ -79,7 +79,7 @@ export default function LiveKitRoomPanel({ episode, onRemoteAudio }: Props) {
       <span style={{fontSize:11,color:connected?'#55d6a4':'#b7c7ca'}}>{connected?'● متصل بالغرفة':'○ غير متصل'}</span>
     </div>
     {!connected?<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10,marginTop:14}}>
-      <label style={{display:'grid',gap:6,fontSize:12}}>كلمة مرور الاستوديو<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="كلمة المرور التي أعددتها في Vercel" style={fieldStyle}/></label>
+      <label style={{display:'grid',gap:6,fontSize:12}}>كلمة مرور الاستوديو أو الضيف<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="كلمة المرور التي أعددتها في Vercel" style={fieldStyle}/></label>
       <label style={{display:'grid',gap:6,fontSize:12}}>اسم الغرفة<input value={roomName} onChange={e=>setRoomName(e.target.value)} style={fieldStyle}/></label>
       <label style={{display:'grid',gap:6,fontSize:12}}>اسمك داخل الغرفة<input value={displayName} onChange={e=>setDisplayName(e.target.value)} style={fieldStyle}/></label>
     </div>:<div style={{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center',marginTop:14}}>

@@ -6,7 +6,7 @@ const NAMES: Record<string,string> = { tiktok:'TikTok LIVE', facebook:'Facebook 
 const HINTS: Record<string,string> = {
   tiktok:'من TikTok LIVE Producer، إن كان حسابك يتيح مفتاح بث',
   facebook:'من Live Producer ← برنامج البث', youtube:'من YouTube Studio ← بث مباشر' };
-const STATES: Record<string,string> = { disconnected:'غير متصل', connecting:'جارٍ الاتصال', live:'مباشر', reconnecting:'إعادة الاتصال', failed:'فشل', stopping:'جارٍ الإيقاف', stopped:'متوقف' };
+const STATES: Record<string,string> = { disconnected:'غير متصل', connecting:'جارٍ الاتصال', live:'يُرسل', reconnecting:'إعادة الاتصال', failed:'فشل', stopping:'جارٍ الإيقاف', stopped:'متوقف' };
 type Status = { egressId?:string; state:string; destinations:{platform:string|null;state:string}[] };
 type Props = { selected:string[]; canvasRef:RefObject<HTMLCanvasElement|null>; getProgramAudio:()=>Promise<MediaStream> };
 
@@ -17,6 +17,7 @@ export default function BroadcastPanel({ selected, canvasRef, getProgramAudio }:
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [since,setSince]=useState(0);
+  const [confirmed,setConfirmed]=useState<string[]>([]);
   const [now,setNow]=useState(Date.now());
   const room=useRef<Room|null>(null);
   const publishedAudioTrack=useRef<MediaStreamTrack|null>(null);
@@ -30,7 +31,7 @@ export default function BroadcastPanel({ selected, canvasRef, getProgramAudio }:
     if(!r.ok)throw new Error(data.error||'تعذر الطلب');
     return data;
   };
-  const release=()=>{const r=room.current;room.current=null;if(r){r.localParticipant.videoTrackPublications.forEach(p=>p.track?.mediaStreamTrack.stop());void r.disconnect(false);}publishedAudioTrack.current?.stop();publishedAudioTrack.current=null;setSince(0);};
+  const release=()=>{const r=room.current;room.current=null;if(r){r.localParticipant.videoTrackPublications.forEach(p=>p.track?.mediaStreamTrack.stop());void r.disconnect(false);}publishedAudioTrack.current?.stop();publishedAudioTrack.current=null;setSince(0);setConfirmed([]);};
   const apply=(next:Status)=>{
     egressId.current=next.egressId||egressId.current;setStatus(next);
     if(next.state==='live')setSince(s=>s||Date.now());
@@ -73,13 +74,15 @@ export default function BroadcastPanel({ selected, canvasRef, getProgramAudio }:
     catch(e){setError((e as Error).message);}finally{setBusy(false);}
   };
 
+  const stateOf=(p:string)=>status.destinations.find(d=>d.platform===p)?.state||'disconnected';
   const seconds=since?Math.max(0,Math.floor((now-since)/1000)):0;
   return <section dir="rtl" style={box}>
     <b>البث المباشر من مخرج الاستوديو</b>
-    <video ref={preview} autoPlay muted playsInline style={{width:'100%',borderRadius:10,background:'#000'}}/>
+    <video ref={preview} autoPlay muted playsInline style={{width:'100%',maxWidth:260,aspectRatio:'9 / 16',justifySelf:'center',borderRadius:10,background:'#000'}}/>
     <label style={col}>كلمة مرور الاستوديو<input type="password" value={password} onChange={e=>setPassword(e.target.value)} style={field}/></label>
     {selected.map(p=><div key={p} style={col}>
-      <b>{NAMES[p]}: {STATES[status.destinations.find(d=>d.platform===p)?.state||'disconnected']}</b>
+      <b>{NAMES[p]}: {stateOf(p)==='live'&&confirmed.includes(p)?'مباشر (أكدتَه يدوياً)':STATES[stateOf(p)]}</b>
+      {stateOf(p)==='live'&&!confirmed.includes(p)&&<button type="button" style={button} onClick={()=>setConfirmed(c=>[...c,p])}>رأيت البث على المنصة</button>}
       <small>{HINTS[p]}</small>
       {(['url','key'] as const).map(f=><input key={f} dir="ltr" type={f==='key'?'password':'url'} autoComplete="off" disabled={active}
         placeholder={f==='url'?'Server URL (rtmp:// / rtmps://)':'Stream key'} style={field}
