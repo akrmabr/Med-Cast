@@ -1,5 +1,12 @@
 # Changelog
 
+## غير منشور (لم يُبنَ بعد بحزم المشروع)
+- مخرج البرنامج عمودي 720×1280 مع ثلاثة توزيعات: متساوٍ، المتحدث بحجم كبير، المضيف وحده.
+- حالة البث «يُرسل» بدل «مباشر»، مع تأكيد يدوي لكل منصة.
+- تأكيد قبل حذف التسجيلات.
+- حفظ الفيديو على أجزاء أثناء التسجيل واستعادته بعد الانقطاع.
+- اختياري: متغير البيئة MEDCAST_GUEST_PASSWORD في Vercel لكلمة مرور ضيف لا تتحكم بالبث. دون ضبطه لا يتغير شيء.
+
 ## 0.12.0 — Google Meet remote guest workflow
 - Added a Google Meet invitation-link field with validation and an open-meeting action.
 - Added a copyable remote-guest preparation checklist.
