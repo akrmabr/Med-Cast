@@ -333,3 +333,5 @@ body,.shell{background:var(--mc-bg);color:var(--mc-text)}
 .introchips button.on{background:var(--mc-accent);color:#04231c;font-weight:800}
 .introguest{border-top:1px solid var(--mc-line);padding:12px 0}
 @media(max-width:700px){.introgrid{grid-template-columns:1fr}}
+
+.introstage progress{display:block;width:100%;max-width:320px;margin:8px auto;accent-color:var(--mc-accent)}

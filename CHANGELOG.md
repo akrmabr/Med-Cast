@@ -1,5 +1,10 @@
 # Changelog
 
+## Smooth intro export
+- Intro video is built frame by frame (WebCodecs) and saved as a complete MP4; episode MP4 recordings are rewritten the same way.
+- Background music is separate from effects, with its own style and volume, and ducks under them.
+- Calmer motion and transitions; voice-over is recorded first, then mixed in.
+
 ## غير منشور (لم يُبنَ بعد بحزم المشروع)
 - استوديو المقدمة التشويقية: ثيمات قابلة للحفظ، مؤثرات صوتية وحركية، تعليق صوتي، وتسجيل فيديو.
 - عودة قالب «موجة الصوت».

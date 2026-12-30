@@ -1,9 +1,10 @@
 // Teaser intro engine: the picture is a pure function of time, so preview and export always match.
 export type Guest={name:string;specialty:string;line:string;photo:string};
-export type Look={palette:string;motion:'punch'|'rise'|'cinema'|'glitch';background:'ecg'|'particles'|'rays'|'rings';transition:'flash'|'wipe'|'zoom'|'fade';sound:'pulse'|'tech'|'calm'|'news'|'none'};
+export type Look={palette:string;motion:'punch'|'rise'|'cinema'|'glitch';background:'ecg'|'particles'|'rays'|'rings';transition:'flash'|'wipe'|'zoom'|'fade';sound:'pulse'|'tech'|'calm'|'news'|'piano'|'drive'|'none'};
 export type IntroConfig={look:Look;brand:string;brandLatin:string;tagline:string;hook1:string;hook2:string;point1:string;point2:string;point3:string;guestKicker:string;guests:Guest[];topicKicker:string;topic:string;dateLabel:string;date:string;time:string;platform:string;cta:string;footer:string;
   show:{hook:boolean;brand:boolean;points:boolean;guests:boolean;topic:boolean;date:boolean};speed:number;fxVolume:number;musicVolume:number};
-export const W=720,H=1280,FONT='MedCairo, Cairo, Tajawal, Arial';
+// Seconds kept after the last scene so the final chord can fade out.
+export const W=720,H=1280,TAIL=.6,FONT='MedCairo, Cairo, Tajawal, Arial';
 export const PALETTE:Record<string,{label:string;bg:string;bg2:string;accent:string;hot:string;text:string;soft:string}>={
   neon:{label:'نبض فيروزي',bg:'#04101c',bg2:'#0a2e3a',accent:'#2df0cf',hot:'#ff4d6d',text:'#ffffff',soft:'#bfd8e0'},
   navy:{label:'كحلي الملصق',bg:'#0a2543',bg2:'#163a68',accent:'#2dd4c4',hot:'#ffffff',text:'#ffffff',soft:'#d3dfef'},
@@ -32,7 +33,8 @@ export function timeline(c:IntroConfig){
 }
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 const out=(v:number)=>1-Math.pow(1-clamp(v),3);
-const back=(v:number)=>{const x=clamp(v)-1;return 1+2.7*x*x*x+1.7*x*x};
+const smooth=(v:number)=>{const x=clamp(v);return x*x*(3-2*x)};
+const settle=(v:number)=>{const x=clamp(v)-1;return 1+2*x*x*x+x*x};
 function box(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,r:number){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
 function wrap(ctx:CanvasRenderingContext2D,text:string,max:number){
   if(text.includes('|'))return text.split('|').map(s=>s.trim()).filter(Boolean);
@@ -64,13 +66,14 @@ function text(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,size:n
 }
 // Draws one element with the chosen motion style. local = seconds since the scene began.
 function animate(ctx:CanvasRenderingContext2D,c:IntroConfig,local:number,delay:number,cx:number,cy:number,paint:()=>void){
-  const k=clamp((local-delay)/.55);if(k<=0)return;ctx.save();ctx.globalAlpha=clamp(k*1.8);
-  if(c.look.motion==='punch'){const s=1+(1-back(k))*.9;ctx.translate(cx,cy);ctx.scale(s,s);ctx.translate(-cx,-cy)}
-  else if(c.look.motion==='rise'){ctx.translate(0,(1-out(k))*110)}
-  else if(c.look.motion==='cinema'){const s=.96+.05*clamp((local-delay)/4);ctx.globalAlpha=out((local-delay)/.9);ctx.translate(cx,cy);ctx.scale(s,s);ctx.translate(-cx,-cy)}
-  else{ctx.translate((1-k)*Math.sin(local*90)*40,0)}
+  const k=clamp((local-delay)/.8);if(k<=0)return;ctx.save();ctx.globalAlpha=smooth(k*1.5);
+  if(c.look.motion==='punch'){const s=1+(1-settle(k))*.42;ctx.translate(cx,cy);ctx.scale(s,s);ctx.translate(-cx,-cy)}
+  else if(c.look.motion==='rise'){ctx.translate(0,(1-out(k))*70)}
+  else if(c.look.motion==='cinema'){const s=.96+.05*clamp((local-delay)/4);ctx.globalAlpha=smooth((local-delay)/1.1);ctx.translate(cx,cy);ctx.scale(s,s);ctx.translate(-cx,-cy)}
+  else{ctx.translate((1-out(k))*90,0)}
   paint();
-  if(c.look.motion==='glitch'&&(local-delay<.45||(local*1.7)%1<.08)){ctx.globalAlpha=.35;ctx.globalCompositeOperation='screen';ctx.translate(9,0);paint();ctx.translate(-18,3);paint()}
+  // Digital style: coloured echoes that close in on the text once, without trembling.
+  if(c.look.motion==='glitch'&&k<1){const spread=(1-out(k))*26;ctx.globalAlpha=.3*(1-k);ctx.globalCompositeOperation='screen';ctx.translate(spread,0);paint();ctx.translate(-spread*2,0);paint()}
   ctx.restore();
 }
 function lines(ctx:CanvasRenderingContext2D,c:IntroConfig,local:number,delay:number,value:string,y:number,size:number,color:string,gap=1.35){
@@ -88,9 +91,9 @@ export function drawIntro(ctx:CanvasRenderingContext2D,time:number,c:IntroConfig
   if(!scene){text(ctx,'أضف محتوى المقدمة',W/2,H/2,40,p.text);ctx.restore();return}
   const local=time-scene.start;
   ctx.save();
-  // Camera: gentle push in, plus a shake on the first hit of each scene for the energetic styles.
-  const push=1+.035*clamp(local/scene.length),shake=(c.look.motion==='punch'||c.look.motion==='glitch')&&local<.35?(1-local/.35)*9:0;
-  ctx.translate(W/2+Math.sin(local*75)*shake,H/2+Math.cos(local*63)*shake);ctx.scale(push,push);ctx.translate(-W/2,-H/2);
+  // Camera: a steady, gentle push in.
+  const push=1+.03*smooth(local/scene.length);
+  ctx.translate(W/2,H/2);ctx.scale(push,push);ctx.translate(-W/2,-H/2);
   if(scene.kind==='hook'){
     const used=lines(ctx,c,local,0,c.hook1,500,68,p.text);
     lines(ctx,c,local,.85,c.hook2,500+used+40,76,p.accent);
@@ -125,40 +128,65 @@ export function drawIntro(ctx:CanvasRenderingContext2D,time:number,c:IntroConfig
     let y=360;if(c.topic&&c.show.topic)y+=lines(ctx,c,local,.15,c.topic,y,40,p.accent,1.4);
     if(c.dateLabel||c.date||c.time)animate(ctx,c,local,.45,W/2,610,()=>{ctx.fillStyle='#ffffff';box(ctx,70,500,W-140,250,36);ctx.fill();text(ctx,c.dateLabel,W/2,562,32,p.bg,700,W-190);text(ctx,c.date,W/2,645,60,p.bg,900,W-180);text(ctx,c.time,W/2,716,42,p.bg,800,W-180)});
     animate(ctx,c,local,.8,W/2,830,()=>text(ctx,c.platform,W/2,840,42,p.soft,800));
-    animate(ctx,c,local,1.1,W/2,950,()=>{const s=1+.035*Math.sin(local*7);ctx.translate(W/2,950);ctx.scale(s,s);ctx.translate(-W/2,-950);pill(ctx,c.cta,910,38,p.accent,p.bg)});
+    animate(ctx,c,local,1.1,W/2,950,()=>{const s=1+.022*Math.sin(local*3.6);ctx.translate(W/2,950);ctx.scale(s,s);ctx.translate(-W/2,-950);pill(ctx,c.cta,910,38,p.accent,p.bg)});
   }
   ctx.restore();
   // Identity stays on every scene.
   if(scene.kind!=='brand'&&scene.kind!=='date'){ctx.globalAlpha=.9;text(ctx,`${c.brand}  •  ${c.brandLatin}`,W/2,88,26,p.soft,800)}
   if(c.footer)text(ctx,c.footer,W/2,1224,23,p.soft,700);
   if(c.look.motion==='cinema'){ctx.fillStyle='#000';ctx.fillRect(0,0,W,46);ctx.fillRect(0,H-30,W,30)}
-  // Transition into each scene after the first.
-  if(scene.start>0&&local<.32){
-    const k=1-local/.32;ctx.globalAlpha=1;
-    if(c.look.transition==='flash'){ctx.globalAlpha=k*.8;ctx.fillStyle=p.accent;ctx.fillRect(0,0,W,H)}
-    else if(c.look.transition==='wipe'){ctx.fillStyle=p.accent;ctx.fillRect(0,0,W*k,H);ctx.fillStyle=p.bg;ctx.fillRect(0,0,W*Math.max(0,k-.18),H)}
-    else if(c.look.transition==='zoom'){ctx.strokeStyle=p.accent;ctx.lineWidth=90*k;ctx.beginPath();ctx.arc(W/2,H/2,(1-k)*760,0,Math.PI*2);ctx.stroke()}
-    else{ctx.globalAlpha=k;ctx.fillStyle=p.bg;ctx.fillRect(0,0,W,H)}
+  // One continuous movement across each cut: it closes before the scene ends and opens after.
+  const after=scene.start>0&&local<.34,before=scene!==list[list.length-1]&&scene.length-local<.26;
+  if(after||before){
+    const cut=after?-local/.34:(scene.length-local)/.26,cover=1-smooth(Math.abs(cut));
+    if(c.look.transition==='flash'){ctx.globalAlpha=cover*.7;ctx.fillStyle=p.accent;ctx.fillRect(0,0,W,H)}
+    else if(c.look.transition==='wipe'){const x=Math.sign(cut)*(1-cover)*W*1.25;ctx.globalAlpha=1;ctx.fillStyle=p.accent;ctx.fillRect(x-30,0,W+60,H);ctx.fillStyle=p.bg;ctx.fillRect(x,0,W,H)}
+    else if(c.look.transition==='zoom'){ctx.globalAlpha=cover;ctx.fillStyle=p.bg;ctx.fillRect(0,0,W,H);ctx.strokeStyle=p.accent;ctx.lineWidth=60*cover;ctx.beginPath();ctx.arc(W/2,H/2,(after?1-cover*.5:cover*.5)*780,0,Math.PI*2);ctx.stroke()}
+    else{ctx.globalAlpha=cover;ctx.fillStyle=p.bg;ctx.fillRect(0,0,W,H)}
   }
   ctx.globalAlpha=1;ctx.fillStyle=p.accent;ctx.fillRect(0,H-8,W*clamp(time/total),8);
   ctx.restore();
 }
+// When each element appears inside its scene, so every one can have its own soft click.
+function cues(c:IntroConfig,s:Scene){
+  const g=c.guests[s.guest!];
+  const delays=s.kind==='hook'?[c.hook1?0:-1,c.hook2?.85:-1]:s.kind==='brand'?[.35,.6,.95]:s.kind==='points'?[c.point1,c.point2,c.point3].filter(Boolean).map((_,i)=>i*.75)
+    :s.kind==='guest'?[.1,.45,g?.specialty?.75:-1,g?.line?1.15:-1]:s.kind==='topic'?[0,.25]:[0,.45,.8,1.1];
+  return delays.filter(d=>d>=0&&d<s.length-.2).map(d=>s.start+d);
+}
 // All sounds are synthesised here, so the teaser carries no third-party audio.
-export function scheduleSound(audio:BaseAudioContext,destination:AudioNode,c:IntroConfig,startAt:number){
-  const {list,total}=timeline(c),style=c.look.sound,master=audio.createGain();master.gain.value=c.fxVolume/100;master.connect(destination);
-  if(style==='none'||!list.length)return master;
-  const tone=(at:number,from:number,to:number,length:number,level:number,type:OscillatorType='sine')=>{const o=audio.createOscillator(),g=audio.createGain(),t=startAt+at;o.type=type;o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,to),t+length);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(level,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+length);o.connect(g);g.connect(master);o.start(t);o.stop(t+length+.05)};
+// Three separate layers: background music, effects that follow the picture, and the recorded voice.
+export function buildSound(audio:BaseAudioContext,destination:AudioNode,c:IntroConfig,startAt:number,music:AudioBuffer|null,voice:AudioBuffer|null){
+  const {list,total}=timeline(c),style=c.look.sound,end=startAt+total+TAIL;
+  const limiter=audio.createDynamicsCompressor();limiter.threshold.value=-6;limiter.knee.value=4;limiter.ratio.value=12;limiter.attack.value=.003;limiter.release.value=.2;limiter.connect(destination);
+  const bed=audio.createGain(),duck=audio.createGain(),fx=audio.createGain();
+  const level=c.musicVolume/100*(voice?.45:1);
+  bed.gain.setValueAtTime(level,startAt);bed.gain.setValueAtTime(level,end-1.2);bed.gain.linearRampToValueAtTime(0,end);bed.connect(duck);duck.connect(limiter);
+  fx.gain.value=c.fxVolume/100;fx.connect(limiter);
+  if(voice){const s=audio.createBufferSource();s.buffer=voice;s.connect(limiter);s.start(startAt);s.stop(end)}
+  if(!list.length)return;
+  const marks=list.flatMap(s=>cues(c,s)),hits=[...new Set([...list.map(s=>s.start),...marks])].sort((a,b)=>a-b);
+  // The music steps back whenever an effect plays.
+  if(c.fxVolume>0){duck.gain.setValueAtTime(1,startAt);hits.forEach((t,i)=>{const at=startAt+t;duck.gain.setTargetAtTime(.32,Math.max(startAt,at-.06),.025);const next=i+1<hits.length?startAt+hits[i+1]-.06:end;if(at+.28<next)duck.gain.setTargetAtTime(1,at+.28,.14)})}
+  const tone=(into:AudioNode,at:number,from:number,to:number,length:number,peak:number,type:OscillatorType='sine')=>{const o=audio.createOscillator(),g=audio.createGain(),t=startAt+at;o.type=type;o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,to),t+length);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+length);o.connect(g);g.connect(into);o.start(t);o.stop(t+length+.05)};
   const noise=audio.createBuffer(1,audio.sampleRate,audio.sampleRate),data=noise.getChannelData(0);let seed=7;for(let i=0;i<data.length;i++){seed=(seed*16807)%2147483647;data[i]=seed/1073741823-1}
-  const sweep=(at:number,length:number,from:number,to:number,level:number,rise:boolean)=>{const s=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain(),t=startAt+Math.max(0,at);s.buffer=noise;s.loop=true;f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(from,t);f.frequency.exponentialRampToValueAtTime(to,t+length);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(level,t+length*(rise?.95:.3));g.gain.exponentialRampToValueAtTime(.0001,t+length);s.connect(f);f.connect(g);g.connect(master);s.start(t);s.stop(t+length+.05)};
-  list.forEach((s,i)=>{if(i)sweep(s.start-.28,.55,300,5000,.35,false);tone(s.start,style==='calm'?110:150,38,style==='calm'?1.1:.6,style==='calm'?.45:.8);if(s.kind==='guest'){tone(s.start+.45,660,660,.5,.12,'triangle');tone(s.start+.55,990,990,.6,.09,'triangle')}});
-  const last=list[list.length-1];if(last.start>2)sweep(last.start-1.8,1.8,200,7000,.3,true);
-  [523,659,784,1047].forEach((f,i)=>tone(last.start+.1+i*.09,f,f,1.8,.1,'triangle'));
-  const step=style==='pulse'?.82:style==='news'?.25:style==='tech'?.2:2;
-  for(let t=0,i=0;t<total-.6;t+=step,i++){
-    if(style==='pulse'){tone(t,78,42,.16,.7);tone(t+.22,66,38,.18,.45)}
-    else if(style==='news'){tone(t,i%4===0?120:900,i%4===0?45:600,i%4===0?.2:.04,i%4===0?.55:.07,i%4===0?'sine':'square');if(i%8===4)sweep(t,.12,2500,2000,.2,false)}
-    else if(style==='tech'){const notes=[220,330,440,330,262,392,523,392];tone(t,notes[i%8],notes[i%8],.18,.11,'square');if(i%4===0)tone(t,95,45,.18,.5)}
-    else{const chord=[[220,262,330],[175,220,262],[196,247,294]][i%3];chord.forEach(f=>tone(t,f,f,2.3,.09,'triangle'))}
+  const sweep=(into:AudioNode,at:number,length:number,from:number,to:number,peak:number,rise:boolean)=>{const s=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain(),t=startAt+Math.max(0,at);s.buffer=noise;s.loop=true;f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(from,t);f.frequency.exponentialRampToValueAtTime(to,t+length);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+length*(rise?.95:.5));g.gain.exponentialRampToValueAtTime(.0001,t+length);s.connect(f);f.connect(g);g.connect(into);s.start(t);s.stop(t+length+.05)};
+
+  // Effects: whoosh over each cut, a deep hit on arrival, a click for each element.
+  list.forEach((s,i)=>{if(i)sweep(fx,s.start-.26,.55,350,4200,.6,false);tone(fx,s.start,140,42,.55,.55);if(s.kind==='guest'){tone(fx,s.start+.45,660,660,.5,.16,'triangle');tone(fx,s.start+.55,990,990,.6,.12,'triangle')}});
+  marks.forEach(t=>{tone(fx,t+.04,520,1250,.13,.3);sweep(fx,t,.16,1800,5200,.22,false)});
+  const last=list[list.length-1];if(last.start>2)sweep(fx,last.start-1.6,1.5,250,6000,.28,true);
+  [523,659,784,1047].forEach((f,i)=>tone(fx,last.start+.15+i*.09,f,f,1.6,.1,'triangle'));
+
+  if(music){const s=audio.createBufferSource();s.buffer=music;s.loop=true;s.connect(bed);s.start(startAt);s.stop(end);return}
+  if(style==='none')return;
+  const step=style==='pulse'?.82:style==='news'?.25:style==='tech'?.2:style==='piano'?.4:style==='drive'?.25:2;
+  for(let i=0,t=0;t<total;i++,t=i*step){
+    if(style==='pulse'){tone(bed,t,78,42,.16,.75);tone(bed,t+.22,66,38,.18,.5)}
+    else if(style==='news'){tone(bed,t,i%4===0?120:900,i%4===0?45:600,i%4===0?.2:.04,i%4===0?.55:.07,i%4===0?'sine':'square');if(i%8===4)sweep(bed,t,.12,2500,2000,.2,false)}
+    else if(style==='tech'){const n=[220,330,440,330,262,392,523,392][i%8];tone(bed,t,n,n,.18,.1,'square');if(i%4===0)tone(bed,t,95,45,.18,.5)}
+    else if(style==='piano'){const n=[[262,330,392,523],[220,262,330,440],[175,220,262,349],[196,247,294,392]][Math.floor(i/8)%4][[0,1,2,3,2,1,2,1][i%8]];tone(bed,t,n,n,1.1,.28);tone(bed,t,n*2,n*2,.5,.06)}
+    else if(style==='drive'){if(i%2===0)tone(bed,t,120,45,.2,.65);else sweep(bed,t,.07,7000,9000,.18,false);const n=[110,110,131,98][Math.floor(i/8)%4];tone(bed,t,n,n,.2,.14,'sawtooth')}
+    else{[[220,262,330],[175,220,262],[196,247,294]][i%3].forEach(f=>tone(bed,t,f,f,2.3,.2,'triangle'))}
   }
-  return master;
 }

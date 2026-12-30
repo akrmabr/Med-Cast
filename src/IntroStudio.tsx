@@ -1,8 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
-import {drawIntro,scheduleSound,timeline,PALETTE,THEMES,W,H,type IntroConfig,type Look,type Guest} from './introEngine';
+import {drawIntro,buildSound,timeline,PALETTE,THEMES,W,H,TAIL,type IntroConfig,type Look,type Guest} from './introEngine';
+import {canExport,exportIntro} from './exportVideo';
+import {toStandardMp4} from './mp4';
 
 const emptyGuest:Guest={name:'',specialty:'',line:'',photo:''};
-const base={brand:'ميد كاست',brandLatin:'MED CAST',tagline:'بودكاست طبي بالعربي',footer:'للتثقيف الصحي ولا يغني عن استشارة الطبيب',speed:1,fxVolume:70,musicVolume:35};
+const base={brand:'ميد كاست',brandLatin:'MED CAST',tagline:'بودكاست طبي بالعربي',footer:'للتثقيف الصحي ولا يغني عن استشارة الطبيب',speed:1,fxVolume:80,musicVolume:30};
 const GUEST:IntroConfig={...base,look:THEMES[0].look,hook1:'سؤال يشغل بالك…',hook2:'والإجابة عند ضيفنا',point1:'',point2:'',point3:'',guestKicker:'ضيف الحلقة',guests:[{...emptyGuest}],topicKicker:'موضوع الحلقة',topic:'',dateLabel:'موعدنا',date:'',time:'',platform:'بث مباشر على TikTok LIVE',cta:'تابعنا وفعّل التنبيه',show:{hook:true,brand:true,points:false,guests:true,topic:true,date:true}};
 export const PROMO:IntroConfig={...base,look:THEMES[0].look,hook1:'كم معلومة طبية صدقتها…',hook2:'وطلعت غلط؟',point1:'أسئلة نتردد نسألها',point2:'ضيوف من قلب المهنة',point3:'إجابات بلغة بسيطة',guestKicker:'ضيفنا',guests:[],topicKicker:'',topic:'',dateLabel:'الحلقة القادمة',date:'قريباً',time:'',platform:'على TikTok',cta:'تابعنا الآن',show:{hook:true,brand:true,points:true,guests:false,topic:false,date:true}};
 const KEY='medcast-intro-v1',THEME_KEY='medcast-intro-themes-v1';
@@ -18,12 +20,13 @@ export default function IntroStudio(){
   const [config,setConfig]=useState<IntroConfig>(()=>({...GUEST,...load<Partial<IntroConfig>>(KEY,{})}));
   const [saved,setSaved]=useState<{name:string;look:Look}[]>(()=>load(THEME_KEY,[]));
   const [themeName,setThemeName]=useState('');
-  const [state,setState]=useState<'idle'|'preview'|'recording'>('idle');
+  const [state,setState]=useState<'idle'|'preview'|'voice'|'making'>('idle');
   const [message,setMessage]=useState('');
-  const [voice,setVoice]=useState(false);
+  const [voice,setVoice]=useState<Blob|null>(null);
+  const [progress,setProgress]=useState(0);
   const [music,setMusic]=useState<File|null>(null);
-  const [video,setVideo]=useState<{url:string;name:string}|null>(null);
-  const canvasRef=useRef<HTMLCanvasElement>(null),images=useRef(new Map<string,HTMLImageElement>()),live=useRef(config),clock=useRef<(()=>number)|null>(null),stopRef=useRef<((keep:boolean)=>void)|null>(null),busy=useRef(false);
+  const [video,setVideo]=useState<{url:string;name:string;file:Blob}|null>(null);
+  const canvasRef=useRef<HTMLCanvasElement>(null),images=useRef(new Map<string,HTMLImageElement>()),live=useRef(config),clock=useRef<(()=>number)|null>(null),stopRef=useRef<((keep:boolean)=>void)|null>(null),busy=useRef(false),cancel=useRef(false);
   live.current=config;
   const patch=(value:Partial<IntroConfig>)=>setConfig(old=>({...old,...value}));
   const patchLook=(value:Partial<Look>)=>setConfig(old=>({...old,look:{...old.look,...value}}));
@@ -41,41 +44,80 @@ export default function IntroStudio(){
     };
     loop();return()=>cancelAnimationFrame(raf);
   },[]);
-  useEffect(()=>()=>stopRef.current?.(false),[]);
+  useEffect(()=>()=>{cancel.current=true;stopRef.current?.(false)},[]);
 
-  async function run(record:boolean){
+  const decode=async(source:Blob|null)=>{if(!source)return null;const audio=new AudioContext();try{return await audio.decodeAudioData(await source.arrayBuffer())}finally{void audio.close()}};
+  function deliver(blob:Blob){
+    const extension=blob.type.includes('mp4')?'mp4':'webm';
+    setVideo(old=>{if(old)URL.revokeObjectURL(old.url);return{url:URL.createObjectURL(blob),name:`MEDCAST-intro-${Date.now()}.${extension}`,file:blob}});
+    setMessage(extension==='mp4'?`المقدمة جاهزة كاملة (${Math.round(total+TAIL)} ثانية). شاهدها ثم احفظها.`:'المقدمة جاهزة بصيغة WebM. إن رفضها TikTok فحوّلها إلى MP4.');
+  }
+  // Preview with sound, or a silent preview while the voice-over is recorded.
+  async function play(withVoice:boolean){
     if(busy.current)return;
-    const canvas=canvasRef.current;if(!canvas||!total){setMessage('أضف محتوى للمقدمة أولاً.');return}
-    if(record&&(!window.MediaRecorder||!canvas.captureStream)){setMessage('هذا المتصفح لا يدعم تسجيل الفيديو.');return}
+    if(!total){setMessage('أضف محتوى للمقدمة أولاً.');return}
     busy.current=true;
-    let audio:AudioContext|null=null,mic:MediaStream|null=null;
+    let audio:AudioContext|null=null,mic:MediaStream|null=null,recorder:MediaRecorder|null=null,timer=0,keep=true;
+    const cleanup=()=>{window.clearTimeout(timer);clock.current=null;stopRef.current=null;mic?.getTracks().forEach(t=>t.stop());void audio?.close();audio=null;busy.current=false;setState('idle')};
     try{
-      audio=new AudioContext();await audio.resume();
-      const bus=audio.createGain(),limit=audio.createDynamicsCompressor(),dest=audio.createMediaStreamDestination();
-      bus.connect(limit);limit.connect(audio.destination);limit.connect(dest);
-      let musicSource:AudioBufferSourceNode|null=null;
-      if(music){const buffer=await audio.decodeAudioData(await music.arrayBuffer()),gain=audio.createGain();gain.gain.value=config.musicVolume/100*(record&&voice?.5:1);musicSource=audio.createBufferSource();musicSource.buffer=buffer;musicSource.loop=true;musicSource.connect(gain);gain.connect(bus)}
-      // The microphone goes to the file only, never to the speaker, to avoid feedback.
-      if(record&&voice){mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});audio.createMediaStreamSource(mic).connect(dest)}
-      const begin=audio.currentTime+.25,context=audio;
-      scheduleSound(audio,bus,config,begin);musicSource?.start(begin);
-      clock.current=()=>context.currentTime-begin;
-      let recorder:MediaRecorder|null=null,keep=true;const chunks:Blob[]=[];
-      let finish=()=>{};
-      const cleanup=()=>{window.clearTimeout(timer);clock.current=null;stopRef.current=null;mic?.getTracks().forEach(t=>t.stop());void context.close();busy.current=false;setState('idle')};
-      if(record){
-        const stream=new MediaStream([...canvas.captureStream(30).getVideoTracks(),...dest.stream.getAudioTracks()]);
-        const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
-        recorder=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:6_000_000,audioBitsPerSecond:160_000});
-        recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-        recorder.onstop=()=>{stream.getTracks().forEach(t=>t.stop());if(keep&&chunks.length){const type=recorder!.mimeType||'video/webm',blob=new Blob(chunks,{type});setVideo(old=>{if(old)URL.revokeObjectURL(old.url);return{url:URL.createObjectURL(blob),name:`MEDCAST-intro-${Date.now()}.${type.includes('mp4')?'mp4':'webm'}`}});setMessage(type.includes('mp4')?'المقدمة جاهزة. شاهدها ثم احفظها.':'المقدمة جاهزة بصيغة WebM. إن رفضها TikTok فحوّلها إلى MP4.')}cleanup()};
-        recorder.start(1000);
-        finish=()=>{if(recorder&&recorder.state!=='inactive')recorder.stop()};
-      }else finish=()=>cleanup();
-      stopRef.current=(save:boolean)=>{keep=save;finish()};
-      const timer=window.setTimeout(()=>finish(),(total+.6)*1000);
-      setState(record?'recording':'preview');setMessage(record?(voice?'تكلّم الآن: صوتك يُسجَّل مع المقدمة.':'جارٍ التسجيل. أبقِ الشاشة مفتوحة.'):'معاينة بالصوت');
-    }catch{mic?.getTracks().forEach(t=>t.stop());void audio?.close();clock.current=null;busy.current=false;setState('idle');setMessage('تعذر تشغيل الصوت أو الميكروفون. تحقق من الإذن ومن ملف الموسيقى.')}
+      if(withVoice){
+        // Music is not played here, so the microphone only hears you.
+        mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+        const parts:Blob[]=[];recorder=new MediaRecorder(mic);
+        recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
+        recorder.onstop=()=>{if(keep&&parts.length){setVoice(new Blob(parts,{type:recorder!.mimeType}));setMessage('حُفظ تعليقك. اضغط «أنتج الفيديو» ليُضاف إليه.')}else setMessage('أُلغي تسجيل التعليق.');cleanup()};
+        await new Promise<void>(ready=>{recorder!.onstart=()=>ready();recorder!.start()});
+        const begin=performance.now();clock.current=()=>(performance.now()-begin)/1000;
+      }else{
+        audio=new AudioContext();await audio.resume();
+        const [track,spoken]=await Promise.all([decode(music),decode(voice)]),context=audio,begin=context.currentTime+.25;
+        buildSound(context,context.destination,config,begin,track,spoken);
+        clock.current=()=>context.currentTime-begin;
+      }
+      const finish=(save:boolean)=>{keep=save;if(!recorder)cleanup();else if(recorder.state!=='inactive')recorder.stop()};
+      stopRef.current=finish;timer=window.setTimeout(()=>finish(true),(total+TAIL)*1000);
+      setState(withVoice?'voice':'preview');setMessage(withVoice?'تكلّم الآن مع المشاهد التي تراها.':'معاينة بالصوت');
+    }catch{cleanup();setMessage(withVoice?'تعذر تشغيل الميكروفون. تحقق من الإذن.':'تعذر تشغيل الصوت. تحقق من ملف الموسيقى.')}
+  }
+  // Fallback for browsers that cannot build video files: film the preview in real time.
+  async function film(track:AudioBuffer|null,spoken:AudioBuffer|null){
+    const canvas=canvasRef.current!;if(!window.MediaRecorder||!canvas.captureStream)throw new Error('no recorder');
+    const context=new AudioContext();await context.resume();
+    const dest=context.createMediaStreamDestination(),begin=context.currentTime+.3;
+    buildSound(context,dest,config,begin,track,spoken);clock.current=()=>context.currentTime-begin;
+    const stream=new MediaStream([...canvas.captureStream(30).getVideoTracks(),...dest.stream.getAudioTracks()]);
+    const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
+    const recorder=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:6_000_000,audioBitsPerSecond:160_000}),chunks:Blob[]=[];
+    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    const done=new Promise<void>(resolve=>{recorder.onstop=()=>resolve()});
+    recorder.start();
+    const timer=window.setTimeout(()=>{if(recorder.state!=='inactive')recorder.stop()},(total+TAIL+.3)*1000);
+    stopRef.current=()=>{cancel.current=true;if(recorder.state!=='inactive')recorder.stop()};
+    await done;window.clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());void context.close();clock.current=null;stopRef.current=null;
+    if(cancel.current||!chunks.length)return null;
+    const blob=new Blob(chunks,{type:recorder.mimeType||'video/webm'});
+    return toStandardMp4(blob).catch(()=>blob);
+  }
+  async function make(){
+    if(busy.current)return;
+    if(!total){setMessage('أضف محتوى للمقدمة أولاً.');return}
+    busy.current=true;cancel.current=false;setProgress(0);setState('making');stopRef.current=()=>{cancel.current=true};
+    try{
+      const [track,spoken]=await Promise.all([decode(music),decode(voice)]);
+      let blob:Blob|null=null,built=false;
+      if(await canExport()){
+        setMessage('جارٍ إنتاج الفيديو. أبقِ هذه الصفحة مفتوحة.');
+        try{blob=await exportIntro(config,images.current,track,spoken,setProgress,()=>cancel.current);built=true}catch(error){console.warn('export failed, filming instead',error)}
+      }
+      if(!built&&!cancel.current){setMessage('جارٍ التسجيل. أبقِ الشاشة مفتوحة.');blob=await film(track,spoken)}
+      if(blob&&!cancel.current)deliver(blob);else setMessage('أُلغي الإنتاج.');
+    }catch{setMessage('تعذر إنتاج الفيديو. تحقق من ملف الموسيقى أو جرّب متصفح Chrome محدثاً.')}
+    finally{clock.current=null;stopRef.current=null;busy.current=false;setState('idle')}
+  }
+  async function share(){
+    if(!video)return;
+    try{await navigator.share({files:[new File([video.file],video.name,{type:video.file.type})]})}
+    catch(error){if((error as Error).name!=='AbortError')setMessage('المشاركة غير متاحة هنا. استخدم زر حفظ الفيديو.')}
   }
 
   const field=(label:string,key:'brand'|'brandLatin'|'tagline'|'hook1'|'hook2'|'point1'|'point2'|'point3'|'guestKicker'|'topicKicker'|'topic'|'dateLabel'|'date'|'time'|'platform'|'cta'|'footer')=>
@@ -83,7 +125,7 @@ export default function IntroStudio(){
   const toggle=(label:string,key:keyof IntroConfig['show'])=><label className="introcheck"><input type="checkbox" checked={config.show[key]} onChange={e=>patch({show:{...config.show,[key]:e.target.checked}})}/> {label}</label>;
   const pick=<K extends keyof Look>(label:string,key:K,options:[string,string][])=>
     <label>{label}<select value={config.look[key]} onChange={e=>patchLook({[key]:e.target.value} as Partial<Look>)}>{options.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>;
-  const locked=state==='recording';
+  const locked=state==='making'||state==='voice';
 
   return <section className="introstudio" id="intro-studio">
     <h3>استوديو المقدمة التشويقية</h3>
@@ -92,10 +134,11 @@ export default function IntroStudio(){
       <div className="introstage">
         <canvas ref={canvasRef} width={W} height={H}/>
         <div className="introactions">
-          {state==='idle'?<><button className="export" onClick={()=>void run(false)}>معاينة بالصوت</button><button className="visualrecord" onClick={()=>void run(true)}>سجّل المقدمة</button></>:<button className="visualstop" onClick={()=>stopRef.current?.(false)}>إلغاء</button>}
+          {state==='idle'?<><button className="export" onClick={()=>void play(false)}>معاينة بالصوت</button><button className="visualrecord" onClick={()=>void make()}>أنتج الفيديو</button></>:<button className="visualstop" onClick={()=>stopRef.current?.(false)}>إلغاء</button>}
         </div>
+        {state==='making'&&<progress max={1} value={progress}/>}
         {message&&<p role="status">{message}</p>}
-        {video&&<div className="introresult"><video src={video.url} controls playsInline/><a className="export" href={video.url} download={video.name}>حفظ الفيديو</a></div>}
+        {video&&<div className="introresult"><video src={video.url} controls playsInline/><div className="introactions"><a className="export" href={video.url} download={video.name}>حفظ الفيديو</a>{typeof navigator.share==='function'&&<button className="export" onClick={()=>void share()}>مشاركة</button>}</div></div>}
       </div>
       <fieldset className="introform" disabled={locked}>
         <div className="introactions"><button className="export" onClick={()=>setConfig(old=>({...GUEST,look:old.look}))}>قالب إعلان ضيف</button><button className="export" onClick={()=>setConfig(old=>({...PROMO,look:old.look}))}>قالب إعلان البرنامج</button></div>
@@ -105,12 +148,16 @@ export default function IntroStudio(){
           {pick('حركة النصوص','motion',[['punch','ضربة قوية'],['rise','صعود ناعم'],['cinema','سينمائي'],['glitch','تشويش رقمي']])}
           {pick('الخلفية','background',[['ecg','تخطيط القلب'],['particles','جزيئات'],['rays','أشعة'],['rings','موجات دائرية']])}
           {pick('الانتقال','transition',[['flash','ومضة'],['wipe','مسح'],['zoom','حلقة متمددة'],['fade','تلاشي']])}
-          {pick('المؤثرات الصوتية','sound',[['pulse','نبض القلب'],['tech','إيقاع تقني'],['calm','هادئ سينمائي'],['news','عاجل'],['none','بدون']])}
           <label>السرعة<input type="range" min="0.7" max="1.4" step="0.05" value={config.speed} onChange={e=>patch({speed:Number(e.target.value)})}/></label>
-          <label>صوت المؤثرات<input type="range" min="0" max="100" value={config.fxVolume} onChange={e=>patch({fxVolume:Number(e.target.value)})}/></label>
-          <label>موسيقى من جهازك (اختياري)<input type="file" accept="audio/*" onChange={e=>setMusic(e.target.files?.[0]||null)}/></label>
-          <label>صوت الموسيقى<input type="range" min="0" max="100" value={config.musicVolume} onChange={e=>patch({musicVolume:Number(e.target.value)})}/></label>
-          <label className="introcheck"><input type="checkbox" checked={voice} onChange={e=>setVoice(e.target.checked)}/> أسجل تعليقي الصوتي أثناء المقدمة</label>
+        </details>
+        <details open><summary>الصوت</summary>
+          {pick('الموسيقى الخلفية','sound',[['none','بدون موسيقى (المؤثرات فقط)'],['piano','بيانو هادئ'],['calm','أوتار سينمائية'],['pulse','نبض القلب'],['tech','إيقاع تقني'],['drive','حماسي'],['news','عاجل']])}
+          <label>صوت الموسيقى الخلفية<input type="range" min="0" max="100" value={config.musicVolume} onChange={e=>patch({musicVolume:Number(e.target.value)})}/></label>
+          <label>صوت المؤثرات وحركة النصوص<input type="range" min="0" max="100" value={config.fxVolume} onChange={e=>patch({fxVolume:Number(e.target.value)})}/></label>
+          <label>أو موسيقى من جهازك (تحل محل الموسيقى المختارة)<input type="file" accept="audio/*" onChange={e=>setMusic(e.target.files?.[0]||null)}/></label>
+          <div className="introactions"><button className="export" disabled={state!=='idle'} onClick={()=>void play(true)}>{voice?'أعد تسجيل تعليقي':'سجّل تعليقي الصوتي'}</button>{voice&&<button className="export" onClick={()=>setVoice(null)}>حذف التعليق</button>}</div>
+        </details>
+        <details><summary>حفظ الثيم</summary>
           <label>احفظ هذا المزيج كثيم<input type="text" maxLength={24} placeholder="اسم الثيم" value={themeName} onChange={e=>setThemeName(e.target.value)}/></label>
           <div className="introactions">
             <button className="export" disabled={!themeName.trim()} onClick={()=>{const next=[...saved.filter(t=>t.name!==themeName.trim()),{name:themeName.trim(),look:{...config.look}}];setSaved(next);try{localStorage.setItem(THEME_KEY,JSON.stringify(next))}catch{setMessage('تعذر حفظ الثيم.')}setThemeName('')}}>حفظ الثيم</button>
