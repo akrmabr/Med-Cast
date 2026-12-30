@@ -13,7 +13,7 @@ type StoredTrack = { id:string; episode:string; personId:number; personName:stri
 type StoredVideo = { id:string; episode:string; mimeType:string; size:number; duration:number; createdAt:string; fileName:string; blob:Blob };
 type DraftSession = { id:string; kind:'audio'|'video'; episode:string; startedAt:string; updatedAt:string; tracks:{trackId:string;personId:number;personName:string;mimeType:string}[] };
 type DraftChunk = { id:string; sessionId:string; trackId:string; sequence:number; blob:Blob };
-type SceneSettings = { preset:'deep'|'emerald'|'warm'|'image'; accent:string; backgroundImage:string; showBranding:boolean; showSubtitle:boolean; showFooter:boolean; dim:number; layout?:'poster'|'stack'|'focus'|'solo'; badge?:string };
+type SceneSettings = { preset:'deep'|'emerald'|'warm'|'image'; accent:string; backgroundImage:string; showBranding:boolean; showSubtitle:boolean; showFooter:boolean; dim:number; layout?:'poster'|'spotlight'|'rows'|'solo'|'stack'|'focus'; palette?:string; shape?:'circle'|'square'|'arch'|'hexagon'; effect?:'circles'|'waves'|'dots'|'none'; speakersLabel?:string; showRoles?:boolean; showCard?:boolean; badge?:string; footerText?:string; cardTitle?:string; cardText?:string };
 const STORAGE_KEY = 'medcast-studio-v06';
 const DB_NAME = 'medcast-audio-library';
 const DB_VERSION = 4;
@@ -58,109 +58,139 @@ function VisualPreview({people,title,running,canvasRef,scene,platforms}:{platfor
   const live=useRef({people,title,running,scene,platforms});live.current={people,title,running,scene,platforms};
   useEffect(()=>{
     const canvas=canvasRef.current;if(!canvas)return;const ctx=canvas.getContext('2d');if(!ctx)return;
-    let frame=0,raf=0;const images=new Map<string,HTMLImageElement>(),focus={id:-1,since:0,sample:0,wave:new Array<number>(44).fill(0)};
-    ['900 54px Cairo','800 24px Cairo','600 27px Cairo'].forEach(f=>{void document.fonts?.load(f,'ميد كاست').catch(()=>{})});
+    let frame=0,raf=0;const images=new Map<string,HTMLImageElement>(),focus={id:-1,since:0};
+    ['900 72px MedCairo','800 32px MedCairo','700 30px MedCairo'].forEach(f=>{void document.fonts?.load(f,'ميد كاست').catch(()=>{})});
     const draw=()=>{
       const current=live.current,{people,title,running,scene}=current,w=canvas.width,h=canvas.height;
-      const palettes={deep:['#061522','#102d3a','#07131e'],emerald:['#06251f','#0c4b42','#071a22'],warm:['#251b1b','#49302c','#111923'],image:['#07131e','#102d3a','#07131e']};const colors=palettes[scene.preset];const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,colors[0]);bg.addColorStop(.55,colors[1]);bg.addColorStop(1,colors[2]);ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
-      if(scene.backgroundImage){let backdrop=images.get('__studio_background__');if(!backdrop){backdrop=new Image();backdrop.src=scene.backgroundImage;images.set('__studio_background__',backdrop)}if(backdrop.complete&&backdrop.naturalWidth){const scale=Math.max(w/backdrop.width,h/backdrop.height),iw=backdrop.width*scale,ih=backdrop.height*scale;ctx.drawImage(backdrop,(w-iw)/2,(h-ih)/2,iw,ih);ctx.fillStyle=`rgba(3,12,20,${scene.dim/100})`;ctx.fillRect(0,0,w,h)}}
-      const accent=scene.accent;ctx.fillStyle=accent+'20';ctx.beginPath();ctx.arc(w*.82,h*.22,180,0,Math.PI*2);ctx.fill();
       // Vertical 720x1280 program. Content stays clear of the top and bottom areas that live apps cover.
-      const FONT='Cairo, Tajawal, Arial',now=performance.now();
-      const all=visibleParticipants(people),layout=scene.layout||'poster';
-      const speaker=all.reduce((best,p)=>p.level>best.level?p:best,all[0]);
-      if(speaker&&speaker.level>12&&speaker.id!==focus.id&&now-focus.since>1500){focus.id=speaker.id;focus.since=now}
-      const main=layout==='solo'?all[0]:(all.find(p=>p.id===focus.id)||all[0]);
-      if(now-focus.sample>60){focus.sample=now;focus.wave.push(Math.min(1,Math.max(0,...all.map(p=>p.level))/100));focus.wave.shift()}
-      const picture=(p:Person,x:number,y:number,size:number,radius:number)=>{
-        ctx.save();roundRect(ctx,x,y,size,size,radius);ctx.clip();
-        let img=p.image?images.get(p.image):undefined;if(p.image&&!img){img=new Image();img.src=p.image;images.set(p.image,img)}
-        if(img&&img.complete&&img.naturalWidth){const c=Math.min(img.naturalWidth,img.naturalHeight);ctx.drawImage(img,(img.naturalWidth-c)/2,(img.naturalHeight-c)/2,c,c,x,y,size,size)}else drawInitial(ctx,x,y,size,p.name);
-        ctx.restore();
-      };
-      if(layout==='poster'){
-        ctx.save();ctx.direction='rtl';ctx.textAlign='center';
-        const navy='#10294b';
-        if(!(scene.preset==='image'&&scene.backgroundImage)){
-          ctx.fillStyle=navy;ctx.fillRect(0,0,w,h);
-          ctx.fillStyle='rgba(4,16,38,.38)';ctx.beginPath();ctx.arc(30,40,230,0,Math.PI*2);ctx.fill();
-          ctx.fillStyle='rgba(52,96,160,.20)';ctx.beginPath();ctx.arc(w+30,h-90,330,0,Math.PI*2);ctx.fill();
-        }
-        if(scene.showBranding){
-          const label=(scene.badge??'جلسة حوارية').trim();
-          if(label){ctx.font=`800 32px ${FONT}`;const bw=Math.min(w-80,ctx.measureText(label).width+68);ctx.fillStyle=accent;roundRect(ctx,(w-bw)/2,150,bw,68,34);ctx.fill();ctx.fillStyle=navy;ctx.fillText(label,w/2,195,bw-30)}
-        }
-        if(scene.showSubtitle){
-          let size=72,lines:string[]=[];
-          do{ctx.font=`900 ${size}px ${FONT}`;lines=wrapTitle(ctx,title,w-90);size-=4}while(size>=44&&lines.some(l=>l.endsWith('…')));
-          lines.forEach((line,i)=>{ctx.fillStyle=i===1?accent:'#ffffff';ctx.fillText(line,w/2,(lines.length>1?312:356)+i*90,w-70)});
-          ctx.fillStyle=accent;roundRect(ctx,w/2-48,440,96,6,3);ctx.fill();
-        }
-        ctx.fillStyle='#d3dfef';ctx.font=`700 30px ${FONT}`;ctx.fillText(all.length>1?'المتحدثون':'المتحدث',w/2,510);
-        const perRow=all.length>3?3:Math.max(1,all.length),rows=Math.ceil(all.length/perRow),d=rows>1?150:perRow===1?300:perRow===2?232:184;
-        all.forEach((p,i)=>{
-          const row=Math.floor(i/perRow),inRow=Math.min(perRow,all.length-row*perRow),cell=perRow===2?290:(w-40)/perRow;
-          const cx=w/2+((inRow-1)/2-(i%perRow))*cell,cy=(rows>1?640:700)+row*220,speaking=p.level>8;
-          if(speaking){ctx.fillStyle=accent+'38';ctx.beginPath();ctx.arc(cx,cy,d/2+14+Math.min(16,p.level/6),0,Math.PI*2);ctx.fill()}
-          picture(p,cx-d/2,cy-d/2,d,d/2);
-          ctx.strokeStyle=accent;ctx.lineWidth=speaking?11:6;ctx.beginPath();ctx.arc(cx,cy,d/2+2,0,Math.PI*2);ctx.stroke();
-          ctx.fillStyle='#ffffff';ctx.font=`800 ${rows>1||perRow===3?23:31}px ${FONT}`;ctx.fillText(p.name.slice(0,26),cx,cy+d/2+(rows>1?36:56),cell-14);
-        });
-        const names:Record<string,string>={tiktok:'TikTok LIVE',facebook:'Facebook Live',youtube:'YouTube Live'};
-        const where=current.platforms.map(k=>names[k]).filter(Boolean).join('  •  ');
-        if(where){
-          const cw=current.platforms.length>1?w-80:440,cx=(w-cw)/2;
-          ctx.fillStyle='#ffffff';roundRect(ctx,cx,984,cw,132,22);ctx.fill();
-          ctx.fillStyle=navy;ctx.font=`700 25px ${FONT}`;ctx.fillText('البث المباشر عبر',w/2,1032);
-          ctx.direction='ltr';ctx.font=`900 38px ${FONT}`;ctx.fillText(where,w/2,1088,cw-36);
-        }
-        ctx.restore();frame++;raf=requestAnimationFrame(draw);return;
+      const FONT='MedCairo, Cairo, Tajawal, Arial',now=performance.now(),t=now/1000;
+      const palette=PALETTES[scene.palette||'navy']||PALETTES.navy;
+      const accent=!scene.accent||scene.accent==='#43d6b4'?palette.accent:scene.accent;
+      let ink=palette.text,soft=palette.soft;
+      ctx.save();ctx.fillStyle=palette.bg;ctx.fillRect(0,0,w,h);
+      if(scene.backgroundImage){
+        let backdrop=images.get(scene.backgroundImage);if(!backdrop){backdrop=new Image();backdrop.src=scene.backgroundImage;images.set(scene.backgroundImage,backdrop)}
+        if(backdrop.complete&&backdrop.naturalWidth){const k=Math.max(w/backdrop.width,h/backdrop.height),iw=backdrop.width*k,ih=backdrop.height*k;ctx.drawImage(backdrop,(w-iw)/2,(h-ih)/2,iw,ih);ctx.fillStyle=`rgba(3,12,20,${scene.dim/100})`;ctx.fillRect(0,0,w,h);ink='#ffffff';soft='#e3ebf3'}
       }
-      ctx.save();ctx.direction='rtl';ctx.textAlign='center';
+      // Background motion: slow and continuous, so it never competes with the speakers.
+      const effect=scene.effect||'circles';
+      if(effect==='circles'){
+        const orbs:[number,number,number,number,string][]=[[40,60,230,34,palette.deep],[w+30,h-90,330,41,palette.orb],[w-60,430,120,27,palette.orb],[80,900,150,31,palette.orb],[360,1200,200,37,palette.deep]];
+        orbs.forEach(([x,y,radius,period,rgb],i)=>{
+          const angle=t*Math.PI*2/period+i*1.7,cx=x+Math.cos(angle)*46,cy=y+Math.sin(angle*.8)*60,rr=radius*(1+.07*Math.sin(angle*1.3));
+          ctx.fillStyle=`rgba(${rgb},${i===0?.4:.18})`;ctx.beginPath();ctx.arc(cx,cy,rr,0,Math.PI*2);ctx.fill();
+          ctx.globalAlpha=.14+.08*Math.sin(angle);ctx.strokeStyle=accent;ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy,rr+26+10*Math.sin(angle*1.6),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
+        });
+      }else if(effect==='waves'){
+        for(let k=0;k<4;k++){
+          ctx.beginPath();ctx.moveTo(0,h);
+          for(let x=0;x<=w;x+=12)ctx.lineTo(x,1040+k*52+Math.sin(x/(110+k*18)+t*(.35+k*.09)+k)*(34-k*3));
+          ctx.lineTo(w,h);ctx.closePath();ctx.globalAlpha=.07+k*.02;ctx.fillStyle=accent;ctx.fill();
+        }
+        ctx.globalAlpha=1;
+      }else if(effect==='dots'){
+        ctx.fillStyle=accent;
+        for(let k=0;k<70;k++){
+          const x=(k*137.5)%w+Math.sin(t*.25+k)*18,y=h-((t*(9+k%7*2)+k*211)%(h+40));
+          ctx.globalAlpha=.1+(k%5)*.05;ctx.beginPath();ctx.arc(x,y,2+k%4,0,Math.PI*2);ctx.fill();
+        }
+        ctx.globalAlpha=1;
+      }
+      ctx.direction='rtl';ctx.textAlign='center';
+      const text=(value:string,x:number,y:number,size:number,color:string,max:number,weight=700)=>{ctx.textAlign='center';ctx.fillStyle=color;ctx.font=`${weight} ${size}px ${FONT}`;ctx.fillText(value,x,y,max)};
+
       if(scene.showBranding){
-        ctx.font=`800 24px ${FONT}`;const label='ميد كاست  |  حوار طبي',bw=ctx.measureText(label).width+74,bx=(w-bw)/2;
-        ctx.fillStyle='rgba(255,255,255,.09)';roundRect(ctx,bx,46,bw,52,26);ctx.fill();
-        ctx.fillStyle=running?'#ff4d5e':accent;ctx.beginPath();ctx.arc(bx+bw-28,72,8,0,Math.PI*2);ctx.fill();
-        ctx.fillStyle='#ffffff';ctx.fillText(label,w/2-13,81);
+        const label=(scene.badge??'جلسة حوارية').trim();
+        if(label){ctx.font=`800 32px ${FONT}`;const bw=Math.min(w-80,ctx.measureText(label).width+68);ctx.fillStyle=accent;roundRect(ctx,(w-bw)/2,150,bw,68,34);ctx.fill();text(label,w/2,195,32,palette.bg,bw-30,800)}
       }
       if(scene.showSubtitle){
-        ctx.font=`900 54px ${FONT}`;
-        const lines=wrapTitle(ctx,title,w-96);
-        lines.forEach((line,i)=>{ctx.fillStyle=i===lines.length-1&&lines.length>1?accent:'#ffffff';ctx.fillText(line,w/2,(lines.length>1?176:208)+i*76,w-80)});
+        let size=62,lines:string[]=[];
+        do{ctx.font=`900 ${size}px ${FONT}`;lines=wrapTitle(ctx,title,w-60);size-=4}while(size>=42&&lines.some(l=>l.endsWith('…')));
+        size+=4;
+        lines.forEach((line,i)=>text(line,w/2,(lines.length>1?312:356)+i*90,size,i===1?accent:ink,w-60,900));
+        ctx.fillStyle=accent;roundRect(ctx,w/2-48,440,96,6,3);ctx.fill();
       }
-      if(layout==='stack'){
-        const top=290,bottom=1090,left=40,width=w-80,gap=18,cols=all.length>3?2:1,rows=Math.ceil(all.length/cols),cw=(width-gap*(cols-1))/cols,ch=Math.min(500,(bottom-top-gap*(rows-1))/rows),offset=(bottom-top-(ch*rows+gap*(rows-1)))/2;
+
+      const all=visibleParticipants(people),layout=scene.layout==='focus'?'spotlight':scene.layout==='stack'?'rows':scene.layout||'poster';
+      const shape=scene.shape||'circle',showRoles=Boolean(scene.showRoles);
+      const speaker=all.reduce((best,p)=>p.level>best.level?p:best,all[0]);
+      if(speaker&&speaker.level>12&&speaker.id!==focus.id&&now-focus.since>1500){focus.id=speaker.id;focus.since=now}
+      const outline=(cx:number,cy:number,d:number)=>{
+        const rr=d/2,x=cx-rr,y=cy-rr;
+        if(shape==='square')roundRect(ctx,x,y,d,d,d*.18);
+        else if(shape==='arch'){ctx.beginPath();ctx.moveTo(x,cy);ctx.arc(cx,cy,rr,Math.PI,0);ctx.lineTo(x+d,y+d-d*.08);ctx.quadraticCurveTo(x+d,y+d,x+d-d*.08,y+d);ctx.lineTo(x+d*.08,y+d);ctx.quadraticCurveTo(x,y+d,x,y+d-d*.08);ctx.closePath()}
+        else if(shape==='hexagon'){ctx.beginPath();for(let k=0;k<6;k++){const a=Math.PI/3*k-Math.PI/2,px=cx+Math.cos(a)*rr*1.06,py=cy+Math.sin(a)*rr*1.06;if(k)ctx.lineTo(px,py);else ctx.moveTo(px,py)}ctx.closePath()}
+        else{ctx.beginPath();ctx.arc(cx,cy,rr,0,Math.PI*2)}
+      };
+      const portrait=(p:Person,cx:number,cy:number,d:number)=>{
+        const speaking=p.level>8,x=cx-d/2,y=cy-d/2;
+        if(speaking){ctx.globalAlpha=.25;ctx.fillStyle=accent;outline(cx,cy,d+26+Math.min(30,p.level/3));ctx.fill();ctx.globalAlpha=1}
+        ctx.save();outline(cx,cy,d);ctx.clip();
+        let img=p.image?images.get(p.image):undefined;if(p.image&&!img){img=new Image();img.src=p.image;images.set(p.image,img)}
+        const spread=shape==='hexagon'?d*.07:0;
+        if(img&&img.complete&&img.naturalWidth){const c=Math.min(img.naturalWidth,img.naturalHeight);ctx.drawImage(img,(img.naturalWidth-c)/2,(img.naturalHeight-c)/2,c,c,x-spread,y-spread,d+spread*2,d+spread*2)}else drawInitial(ctx,x-spread,y-spread,d+spread*2,p.name);
+        ctx.restore();
+        ctx.strokeStyle=accent;ctx.lineWidth=speaking?Math.max(5,d*.045):Math.max(3,d*.024);outline(cx,cy,d+4);ctx.stroke();
+      };
+      const heading=(scene.speakersLabel??(all.length>1?'المتحدثون':'المتحدث')).trim();
+      if(heading)text(heading,w/2,510,30,soft,w-80);
+
+      if(layout==='rows'){
+        const cols=all.length>3?2:1,rows=Math.ceil(all.length/cols),gap=16,cw=(w-80-gap*(cols-1))/cols,ch=Math.min(150,(420-gap*(rows-1))/rows),top=540+(420-(ch*rows+gap*(rows-1)))/2;
         all.forEach((p,i)=>{
-          const x=left+(i%cols)*(cw+gap),y=top+offset+Math.floor(i/cols)*(ch+gap),active=p.level>5;
-          ctx.fillStyle=active?'rgba(255,255,255,.13)':'rgba(255,255,255,.06)';roundRect(ctx,x,y,cw,ch,30);ctx.fill();
-          if(active){ctx.strokeStyle=accent;ctx.lineWidth=5;ctx.stroke()}
-          const size=Math.max(56,Math.min(260,ch-124,cw-80)),ix=x+(cw-size)/2,iy=y+Math.max(12,(ch-size-92)/2);
-          picture(p,ix,iy,size,size/2);
-          ctx.textAlign='center';ctx.fillStyle='#ffffff';ctx.font=`800 ${ch<280?26:34}px ${FONT}`;ctx.fillText(p.name.slice(0,24),x+cw/2,iy+size+44,cw-30);
-          ctx.fillStyle='#b9cbd3';ctx.font=`600 ${ch<280?19:23}px ${FONT}`;ctx.fillText(p.role.slice(0,28),x+cw/2,iy+size+76,cw-30);
+          const x=w-40-cw-(i%cols)*(cw+gap),y=top+Math.floor(i/cols)*(ch+gap),d=ch-28,active=p.level>8;
+          ctx.fillStyle='rgba(127,150,190,.18)';roundRect(ctx,x,y,cw,ch,28);ctx.fill();
+          if(active){ctx.strokeStyle=accent;ctx.lineWidth=4;ctx.stroke()}
+          portrait(p,x+cw-20-d/2,y+ch/2,d);
+          const space=cw-d-56,mid=x+18+space/2;
+          text(p.name.slice(0,26),mid,y+ch/2+(showRoles?-4:11),cols>1?22:34,ink,space,800);
+          if(showRoles)text(p.role.slice(0,28),mid,y+ch/2+30,cols>1?17:23,soft,space,600);
         });
-      }else if(main){
-        const others=layout==='solo'?[]:all.filter(p=>p.id!==main.id),active=main.level>5,size=others.length?460:520,y=others.length?292:320;
-        const enter=Math.min(1,(now-focus.since)/350),grow=0.94+0.06*(1-Math.pow(1-enter,3)),shown=size*grow,x=(w-shown)/2,py=y+(size-shown)/2;
-        const glow=ctx.createRadialGradient(w/2,y+size/2,size*.3,w/2,y+size/2,size*.95);glow.addColorStop(0,accent+(active?'66':'2e'));glow.addColorStop(1,accent+'00');ctx.fillStyle=glow;ctx.fillRect(0,y-size*.5,w,size*2);
-        ctx.globalAlpha=0.35+0.65*enter;picture(main,x,py,shown,64);
-        ctx.strokeStyle=active?accent:'rgba(255,255,255,.18)';ctx.lineWidth=active?5+Math.min(9,main.level/12):3;roundRect(ctx,x-8,py-8,shown+16,shown+16,70);ctx.stroke();ctx.globalAlpha=1;
-        const waveY=y+size+62,step=12;
-        focus.wave.forEach((v,i)=>{const bh=6+v*70;ctx.fillStyle=v>0.05?accent:'rgba(255,255,255,.22)';roundRect(ctx,(w-focus.wave.length*step)/2+i*step,waveY-bh/2,6,bh,3);ctx.fill()});
-        ctx.textAlign='center';ctx.fillStyle='#ffffff';ctx.font=`900 48px ${FONT}`;ctx.fillText(main.name.slice(0,24),w/2,waveY+100,w-100);
-        ctx.fillStyle='#b9cbd3';ctx.font=`600 27px ${FONT}`;ctx.fillText(main.role.slice(0,32),w/2,waveY+142,w-100);
-        if(others.length){
-          const d=others.length>3?86:108,gap=others.length>3?34:64,row=others.length*d+(others.length-1)*gap,oy=waveY+168;
-          others.forEach((p,i)=>{const ox=(w+row)/2-d-i*(d+gap);picture(p,ox,oy,d,d/2);ctx.strokeStyle=p.level>5?accent:'rgba(255,255,255,.2)';ctx.lineWidth=p.level>5?6:2;ctx.beginPath();ctx.arc(ox+d/2,oy+d/2,d/2+5,0,Math.PI*2);ctx.stroke();ctx.textAlign='center';ctx.fillStyle='#dbe8ec';ctx.font=`700 20px ${FONT}`;ctx.fillText(p.name.slice(0,14),ox+d/2,oy+d+34,d+gap-8)});
-        }
+      }else if((layout==='spotlight'||layout==='solo')&&all.length){
+        const main=layout==='solo'?all[0]:(all.find(p=>p.id===focus.id)||all[0]),others=layout==='solo'?[]:all.filter(p=>p.id!==main.id);
+        const enter=Math.min(1,(now-focus.since)/350),base=others.length?262:340,cy=others.length?690:720;
+        ctx.globalAlpha=layout==='solo'?1:.4+.6*enter;portrait(main,w/2,cy,base*(layout==='solo'?1:.95+.05*enter));ctx.globalAlpha=1;
+        const nameY=cy+base/2+52;
+        text(main.name.slice(0,26),w/2,nameY,38,ink,w-100,800);
+        if(showRoles&&!others.length)text(main.role.slice(0,32),w/2,nameY+38,24,soft,w-100,600);
+        const d=others.length>3?66:80,gap=26,row=others.length*d+(others.length-1)*gap;
+        others.forEach((p,i)=>portrait(p,(w+row)/2-d/2-i*(d+gap),928,d));
+      }else if(all.length){
+        const perRow=all.length>3?3:all.length,rows=Math.ceil(all.length/perRow),d=rows>1?146:perRow===1?300:perRow===2?232:184;
+        all.forEach((p,i)=>{
+          const row=Math.floor(i/perRow),inRow=Math.min(perRow,all.length-row*perRow),cell=perRow===2?290:(w-40)/perRow;
+          const cx=w/2+((inRow-1)/2-(i%perRow))*cell,cy=(rows>1?640:700)+row*(showRoles?230:220);
+          portrait(p,cx,cy,d);
+          text(p.name.slice(0,26),cx,cy+d/2+(rows>1?36:56),rows>1||perRow===3?23:31,ink,cell-14,800);
+          if(showRoles)text(p.role.slice(0,28),cx,cy+d/2+(rows>1?60:92),rows>1||perRow===3?17:22,soft,cell-14,600);
+        });
       }
-      if(scene.showFooter){ctx.textAlign='center';ctx.fillStyle='rgba(255,255,255,.55)';ctx.font=`600 19px ${FONT}`;ctx.fillText('معلومات للتثقيف ولا تغني عن استشارة الطبيب',w/2,1232)}
+
+      const names:Record<string,string>={tiktok:'TikTok LIVE',facebook:'Facebook Live',youtube:'YouTube Live'};
+      const where=scene.cardText?.trim()||current.platforms.map(k=>names[k]).filter(Boolean).join('  •  ');
+      const cardTitle=(scene.cardTitle??'البث المباشر عبر').trim();
+      if(scene.showCard!==false&&(where||cardTitle)){
+        ctx.font=`900 38px ${FONT}`;const cw=Math.min(w-80,Math.max(440,ctx.measureText(where).width+80)),cx=(w-cw)/2;
+        ctx.fillStyle=palette.card;roundRect(ctx,cx,984,cw,132,22);ctx.fill();
+        if(cardTitle)text(cardTitle,w/2,where?1032:1062,25,palette.cardInk,cw-36);
+        if(where){ctx.direction=/[\u0600-\u06FF]/.test(where)?'rtl':'ltr';text(where,w/2,cardTitle?1088:1064,38,palette.cardInk,cw-36,900);ctx.direction='rtl'}
+      }
+      const note=(scene.footerText??'معلومات للتثقيف ولا تغني عن استشارة الطبيب').trim();
+      if(scene.showFooter&&note)text(note,w/2,1190,25,soft,w-70);
       ctx.restore();frame++;raf=requestAnimationFrame(draw);
     };draw();return()=>cancelAnimationFrame(raf);
   },[canvasRef]);
   return null;
 }
-function wrapTitle(ctx:CanvasRenderingContext2D,text:string,max:number){const words=text.trim().split(/\s+/),lines:string[]=[''];for(const word of words){const i=lines.length-1,next=lines[i]?lines[i]+' '+word:word;if(ctx.measureText(next).width<=max||!lines[i])lines[i]=next;else if(lines.length<2)lines.push(word);else{lines[i]=lines[i]+'…';break}}if(lines.length===2){const a=lines[0].split(' '),b=lines[1].split(' ');while(a.length>1&&ctx.measureText(b.join(' ')).width<ctx.measureText(a.join(' ')).width*.6){const next=[a[a.length-1],...b];if(ctx.measureText(next.join(' ')).width>max)break;a.pop();b.unshift(next[0])}return [a.join(' '),b.join(' ')]}return lines}
+const PALETTES:Record<string,{label:string;bg:string;deep:string;orb:string;accent:string;text:string;soft:string;card:string;cardInk:string}>={
+  navy:{label:'كحلي وفيروزي',bg:'#0a2543',deep:'2,12,32',orb:'52,96,160',accent:'#2dd4c4',text:'#ffffff',soft:'#d3dfef',card:'#ffffff',cardInk:'#0a2543'},
+  emerald:{label:'أخضر وذهبي',bg:'#0b3a31',deep:'1,22,18',orb:'54,130,104',accent:'#f2c66d',text:'#ffffff',soft:'#d6e9e1',card:'#fdf8ec',cardInk:'#0b3a31'},
+  plum:{label:'بنفسجي ومرجاني',bg:'#2a1a47',deep:'14,6,32',orb:'112,82,170',accent:'#ff8f7d',text:'#ffffff',soft:'#e2d9f3',card:'#ffffff',cardInk:'#2a1a47'},
+  wine:{label:'عنابي ووردي',bg:'#3d1022',deep:'24,3,10',orb:'140,52,80',accent:'#f6b8a2',text:'#ffffff',soft:'#f3dbe0',card:'#fff6f2',cardInk:'#3d1022'},
+  black:{label:'أسود وكهرماني',bg:'#111216',deep:'0,0,0',orb:'80,84,98',accent:'#ffb63d',text:'#ffffff',soft:'#cfd2da',card:'#ffffff',cardInk:'#111216'},
+  ivory:{label:'فاتح وكحلي',bg:'#f6f1e7',deep:'214,200,170',orb:'120,160,180',accent:'#0f857a',text:'#10294b',soft:'#44566f',card:'#10294b',cardInk:'#ffffff'}
+};
+function wrapTitle(ctx:CanvasRenderingContext2D,text:string,max:number){if(text.includes('|'))return text.split('|').map(x=>x.trim()).filter(Boolean).slice(0,2);const words=text.trim().split(/\s+/),lines:string[]=[''];for(const word of words){const i=lines.length-1,next=lines[i]?lines[i]+' '+word:word;if(ctx.measureText(next).width<=max||!lines[i])lines[i]=next;else if(lines.length<2)lines.push(word);else{lines[i]=lines[i]+'…';break}}if(lines.length===2){const a=lines[0].split(' '),b=lines[1].split(' ');while(a.length>1&&ctx.measureText(b.join(' ')).width<ctx.measureText(a.join(' ')).width*.45){const next=[a[a.length-1],...b];if(ctx.measureText(next.join(' ')).width>max)break;a.pop();b.unshift(next[0])}return [a.join(' '),b.join(' ')]}return lines}
 function roundRect(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,r:number){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
 function drawInitial(ctx:CanvasRenderingContext2D,x:number,y:number,s:number,name:string){const g=ctx.createLinearGradient(x,y,x+s,y+s);g.addColorStop(0,'#287d78');g.addColorStop(1,'#183b50');ctx.fillStyle=g;ctx.fillRect(x,y,s,s);ctx.fillStyle='#d7f8f0';ctx.font=`700 ${Math.round(s*.32)}px Arial`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText((name.trim()[0]||'M').toUpperCase(),x+s/2,y+s/2);ctx.textAlign='left';ctx.textBaseline='alphabetic'}
 
@@ -308,7 +338,7 @@ export default function App(){
   <section className="studio" id="audio-studio"><div className="studiohead"><div><span className="tinylabel">مداخل المشاركين</span><h3>قنوات الميكروفون</h3></div><div className="headright"><span className="muted">{people.filter(p=>p.active).length} / ٦ متصلة</span><span className="quality"><i/> نظام الصوت جاهز</span></div></div><div className="inputprocessing"><div><b>معالجة الصوت</b><small>تحسين بسيط للصوت في كل قناة ميكروفون. اضبط الإعدادات أثناء الاستماع بسماعات الرأس.</small></div><label>خفض الترددات المنخفضة <input type="range" min="50" max="150" step="5" value={voiceFilterHz} onChange={e=>{const v=+e.target.value;setVoiceFilterHz(v);Object.values(channelFilters.current).forEach(n=>n.frequency.setTargetAtTime(v,n.context.currentTime,.08))}}/><strong>{voiceFilterHz} هرتز</strong></label><label>ضغط الصوت <input type="range" min="-36" max="-12" step="1" value={voiceCompThreshold} onChange={e=>{const v=+e.target.value;setVoiceCompThreshold(v);Object.values(channelCompressors.current).forEach(n=>n.threshold.setTargetAtTime(v,n.context.currentTime,.08))}}/><strong>{voiceCompThreshold} ديسيبل</strong></label><label className="noisecheck"><input type="checkbox" checked={browserNoiseSuppression} onChange={e=>setBrowserNoiseSuppression(e.target.checked)}/> تقليل الضوضاء من المتصفح (يُطبّق عند إعادة توصيل الميكروفونات)</label></div><div className="channels">{people.map((p,i)=><article className={'channel '+(p.active?'connected':'')} key={p.id}><div className="ch-top"><span className="ch-num">قناة {String(i+1).padStart(2,'0')}</span><span className={'state '+(p.active?'on':'')}>{p.active?'متصل':'غير متصل'}</span></div><div className="person"><div className="personimg">{p.image?<img src={p.image} alt={p.name}/>:<div className="initial">{i===0?'H':`G${i}`}</div>}<label className={p.level>5?'speaking':''}><AudioLines size={16}/></label></div><div className="personmeta"><input value={p.name} onChange={e=>update(p.id,{name:e.target.value})}/><input className="role" value={p.role} onChange={e=>update(p.id,{role:e.target.value})}/><label className="portraitpick">＋ إضافة صورة<input type="file" accept="image/*" onChange={e=>uploadPortrait(p.id,e.target.files?.[0])}/></label></div></div><label className="fieldlabel">مدخل الميكروفون</label><select aria-label={`مدخل الميكروفون للقناة ${i+1}`} value={p.device} onChange={async e=>{const device=e.target.value;if(running||visualRecording){setStatus("أوقف التسجيل قبل تغيير جهاز الإدخال.");return}if(p.active)await connect(p);update(p.id,{device});if(p.active)await connect({...p,device})}}><option value="">الميكروفون الافتراضي</option>{devices.map(d=><option value={d.deviceId} key={d.deviceId}>{d.label||'مدخل صوتي'}</option>)}</select><div className="meterlabel"><span>مستوى الإدخال</span><b>{p.level>5?'تم رصد صوت':'صامت'}</b></div><div className="meter">{Array.from({length:24},(_,j)=><i key={j} style={{height:`${Math.max(5,Math.min(100,p.level*(.55+(j%7)*.08)+(j%3)*3))}%`,opacity:p.active?1:.2}}/>)}</div><div className="gain"><span>الكسب</span><input type="range" min="0" max="100" value={p.gain} onChange={e=>setChannelGain(p.id,+e.target.value)}/><b>{Math.round(p.gain*2)}%</b></div><div className="channelmix"><button className={p.muted?'mixactive':''} onClick={()=>setChannelMute(p.id)}><VolumeX size={13}/> {p.muted?'إلغاء الكتم':'كتم'}</button><button className={p.solo?'mixactive':''} onClick={()=>setChannelSolo(p.id)}><Headphones size={13}/> {p.solo?'إلغاء العزل':'عزل'}</button></div><button className={p.active?'disconnect':'connect'} onClick={()=>connect(p)}>{p.active?<><Square size={14}/> فصل المدخل</>:<><Mic size={15}/> توصيل الميكروفون</>}</button>{(chunks.current[p.id]?.length>0||storedTracks.some(t=>t.personId===p.id&&t.episode===(episode.trim()||'حلقة بدون عنوان')))&&<button className="export" onClick={()=>exportTrack(p)}><Download size={14}/> تصدير المسار المنفصل</button>}</article>)}</div>
   <div className="recordbar"><div className="recordstate"><span className={running?'rec-dot pulse':'rec-dot'}/><div><b>{running?'التسجيل جارٍ':'جاهز للتسجيل'}</b><small>{running?'يتم تسجيل الميكروفونات المتصلة كلٌّ على حدة':status}</small></div></div><div className="timer"><Clock3 size={17}/>{formatTime(elapsed)}</div>{running?<><button className="secondary" onClick={audioPaused?resumeAudioRecording:pauseAudioRecording}>{audioPaused?'استئناف التسجيل':'إيقاف مؤقت'}</button><button className="stop" onClick={stop}><Square size={15} fill="currentColor"/> إنهاء وحفظ الصوت</button></>:<button className="record" onClick={async()=>{if(!people.some(p=>processedStreams.current[p.id]?.getAudioTracks().some(t=>t.readyState==='live'))){setStatus('جارٍ توصيل ميكروفون المضيف أولاً…');await connect(people[0]);}if(processedStreams.current[people[0].id]?.getAudioTracks().some(t=>t.readyState==='live')||people.some(p=>processedStreams.current[p.id]?.getAudioTracks().some(t=>t.readyState==='live')))await start();}}><Play size={16} fill="currentColor"/> بدء التسجيل الصوتي</button>}</div></section>
   <section className="meetpanel" id="remote-guest"><div className="paneltitle"><div><h3><UsersRound size={17}/> ضيف عن بُعد · جوجل ميت</h3><p>جهّز لقاءً مع ضيف عن بُعد مع استخدام ميد كاست لإدارة الصوت والتسجيل.</p></div><span className="capacity">إعداد لقاء</span></div><div className="meetgrid"><label className="meetlinkfield"><span><Link2 size={14}/> رابط دعوة جوجل ميت</span><input type="url" inputMode="url" placeholder="https://meet.google.com/abc-defg-hij" value={meetUrl} onChange={e=>setMeetUrl(e.target.value)}/></label><button className="record meetopen" disabled={!/^https?:\/\/meet\.google\.com\//i.test(meetUrl.trim())} onClick={()=>window.open(meetUrl.trim(), '_blank', 'noopener,noreferrer')}><ExternalLink size={15}/> فتح جوجل ميت</button><button className="secondary meetcopy" onClick={()=>{const text='قائمة تجهيز الضيف عن بُعد في ميد كاست\n١. افتح جوجل ميت من جهاز ثانٍ إن أمكن.\n٢. انضم إلى الاجتماع واستخدم سماعات الرأس لمنع الصدى.\n٣. اترك ميد كاست مفتوحاً على جهاز الإنتاج وصِل الميكروفونات المحلية.\n٤. أضف صورة الضيف وصفته إلى مشهد ميد كاست.\n٥. نفّذ تسجيلاً تجريبياً قصيراً قبل بدء الجلسة.';if(navigator.clipboard?.writeText){void navigator.clipboard.writeText(text).then(()=>setMeetStatus('تم نسخ قائمة تجهيز الضيف.')).catch(()=>setMeetStatus('تعذّر الوصول إلى الحافظة.'))}else setMeetStatus('الحافظة غير متاحة في هذا المتصفح.')}}><Copy size={15}/> نسخ قائمة التجهيز</button></div><div className="meetsteps"><div><b>٠١ · انضم إلى المكالمة</b><span>افتح رابط الاجتماع واسمح للضيف بالدخول.</span></div><div><b>٠٢ · منع الصدى</b><span>استخدم سماعات الرأس وتجنب إعادة صوت السماعة إلى ميكروفون مفتوح.</span></div><div><b>٠٣ · إدارة الحلقة في ميد كاست</b><span>استخدم ميد كاست لإدارة الصوت والمشهد المرئي والتسجيل المحلي. أضف صورة الضيف وصفته إلى المشهد.</span></div></div><p className="meetstatus"><i/> {meetStatus}</p><small className="formatnote">حدود التكامل: تفتح هذه الخاصية جوجل ميت وتساعدك في تجهيز اللقاء، لكنها لا تنقل صوت المشاركين تلقائياً إلى ميد كاست ولا تتحكم في ميت مباشرة. لتسجيل صوت الضيف، انضم للاجتماع من جهاز ثانٍ ووصل مخرج سماعاته بمدخل صوت مستقل في ميد كاست. ويمكنك مشاركة معاينة ميد كاست من داخل ميت.</small></section>
-  <section className="visualstudio" id="visual-studio"><div className="visualhead"><div><span className="tinylabel">الإخراج المرئي</span><h2>إعداد مشهد الحلقة</h2><p>تحكم في خلفية الاستوديو وهويته المرئية وحركة المشاركين دون الحاجة إلى كاميرات.</p></div><div className="visualbadge"><Eye size={15}/> معاينة مباشرة</div></div><section className="scenesettings"><div className="sceneheading"><b>مظهر الاستوديو</b><small>تظهر التغييرات في المعاينة المباشرة والفيديو المسجل.</small></div><div className="scenecontrols"><label>توزيع المشهد<select value={scene.layout||'poster'} onChange={e=>setScene(old=>({...old,layout:e.target.value as SceneSettings['layout']}))}><option value="poster">ملصق الجلسة الحوارية</option><option value="focus">المتحدث في المقدمة</option><option value="stack">الجميع بحجم واحد</option><option value="solo">المضيف وحده</option></select></label><label>العبارة العلوية<input type="text" maxLength={30} value={scene.badge??'جلسة حوارية'} onChange={e=>setScene(old=>({...old,badge:e.target.value}))}/></label><label>نمط الخلفية<select value={scene.preset} onChange={e=>setScene(old=>({...old,preset:e.target.value as SceneSettings['preset']}))}><option value="deep">كحلي سينمائي</option><option value="emerald">استوديو أخضر زمردي</option><option value="warm">دافئ واحترافي</option><option value="image">صورة مخصصة</option></select></label><label>اللون المميز<input type="color" value={scene.accent} onChange={e=>setScene(old=>({...old,accent:e.target.value}))}/></label><label className="sceneupload">رفع خلفية<input type="file" accept="image/*" onChange={e=>uploadSceneBackground(e.target.files?.[0])}/></label><label className="dimcontrol">تعتيم الخلفية <input type="range" min="0" max="85" value={scene.dim} onChange={e=>setScene(old=>({...old,dim:+e.target.value}))}/><b>{scene.dim}%</b></label></div><div className="scenetoggles"><label><input type="checkbox" checked={scene.showBranding} onChange={e=>setScene(old=>({...old,showBranding:e.target.checked}))}/> إظهار هوية ميد كاست</label><label><input type="checkbox" checked={scene.showSubtitle} onChange={e=>setScene(old=>({...old,showSubtitle:e.target.checked}))}/> عنوان الحلقة والعنوان الفرعي</label><label><input type="checkbox" checked={scene.showFooter} onChange={e=>setScene(old=>({...old,showFooter:e.target.checked}))}/> تذييل التسجيل</label><button className="export" onClick={()=>{setScene({preset:'deep',accent:'#43d6b4',backgroundImage:'',showBranding:true,showSubtitle:true,showFooter:true,dim:48});void deleteSceneAsset()}}>إعادة ضبط المشهد</button></div></section><div className="visualbody"><div className="previewframe"><canvas ref={canvasRef} width={720} height={1280} aria-label="معاينة البرنامج المرئي لميد كاست"/><VisualPreview platforms={selectedLivePlatforms} people={people} title={episode} running={running||visualRecording} canvasRef={canvasRef} scene={scene}/><div className="previewoverlay"><span><i/> شاشة البرنامج</span><span>٩:١٦ · ٧٢٠×١٢٨٠</span></div></div><div className="visualcontrols"><div className="controltitle"><Video size={18}/><b>الإخراج النهائي</b></div><p>{visualStatus}</p><div className="visualstats"><span>الفيديو <b>٣٠ إطار/ثانية</b></span><span>الصوت <b>مداخل ممزوجة</b></span><span>التنسيق <b>9:16</b></span></div>{visualRecording?<div className="visual-record-actions"><button className="secondary" onClick={visualPaused?resumeVisualRecording:pauseVisualRecording}>{visualPaused?'استئناف الفيديو':'إيقاف مؤقت'}</button><button className="stop visualstop" onClick={stopVisualRecording}><CircleStop size={16}/> إنهاء وحفظ الفيديو</button></div>:<button className="record visualrecord" onClick={async()=>{if(!people.some(p=>streams.current[p.id]?.getAudioTracks().some(t=>t.readyState==='live'))){setVisualStatus('جارٍ توصيل ميكروفون المضيف أولاً…');await connect(people[0]);}await startVisualRecording();}}><Video size={16}/> بدء تسجيل الحلقة المرئية</button>}<small className="formatnote">يسجل مشهد الاستوديو وصور المشاركين ومؤشر المتحدث والصوت والموسيقى الاختيارية. يُحفظ الفيديو على الجهاز لتصديره وتعديله لاحقاً.</small></div></div></section>
+  <section className="visualstudio" id="visual-studio"><div className="visualhead"><div><span className="tinylabel">الإخراج المرئي</span><h2>إعداد مشهد الحلقة</h2><p>تحكم في خلفية الاستوديو وهويته المرئية وحركة المشاركين دون الحاجة إلى كاميرات.</p></div><div className="visualbadge"><Eye size={15}/> معاينة مباشرة</div></div><section className="scenesettings"><div className="sceneheading"><b>مظهر الاستوديو</b><small>تظهر التغييرات في المعاينة المباشرة والفيديو المسجل.</small></div><div className="scenecontrols"><label>القالب<select value={scene.layout==='focus'?'spotlight':scene.layout==='stack'?'rows':scene.layout||'poster'} onChange={e=>setScene(old=>({...old,layout:e.target.value as SceneSettings['layout']}))}><option value="poster">ملصق: صور متجاورة</option><option value="spotlight">المتحدث بصورة كبيرة</option><option value="rows">بطاقات أفقية</option><option value="solo">المضيف وحده</option></select></label><label>شكل الصور<select value={scene.shape||'circle'} onChange={e=>setScene(old=>({...old,shape:e.target.value as SceneSettings['shape']}))}><option value="circle">دائري</option><option value="square">مربع بحواف ناعمة</option><option value="arch">قوس</option><option value="hexagon">سداسي</option></select></label><label>الألوان<select value={scene.palette||'navy'} onChange={e=>setScene(old=>({...old,palette:e.target.value,accent:PALETTES[e.target.value].accent}))}>{Object.entries(PALETTES).map(([key,item])=><option key={key} value={key}>{item.label}</option>)}</select></label><label>حركة الخلفية<select value={scene.effect||'circles'} onChange={e=>setScene(old=>({...old,effect:e.target.value as SceneSettings['effect']}))}><option value="circles">دوائر هادئة</option><option value="waves">أمواج</option><option value="dots">نقاط صاعدة</option><option value="none">بدون حركة</option></select></label><label>عنوان الحلقة<input type="text" maxLength={80} placeholder="ضع | لتحديد بداية السطر الثاني" value={episode} onChange={e=>setEpisode(e.target.value)}/></label><label>العبارة فوق الصور<input type="text" maxLength={30} placeholder="اتركها فارغة لإخفائها" value={scene.speakersLabel??'المتحدثون'} onChange={e=>setScene(old=>({...old,speakersLabel:e.target.value}))}/></label><label>العبارة العلوية<input type="text" maxLength={30} value={scene.badge??'جلسة حوارية'} onChange={e=>setScene(old=>({...old,badge:e.target.value}))}/></label><label>عنوان البطاقة البيضاء<input type="text" maxLength={40} value={scene.cardTitle??'البث المباشر عبر'} onChange={e=>setScene(old=>({...old,cardTitle:e.target.value}))}/></label><label>الكلمة الكبيرة في البطاقة<input type="text" maxLength={40} placeholder="اتركها فارغة لاسم المنصة المختارة" value={scene.cardText??''} onChange={e=>setScene(old=>({...old,cardText:e.target.value}))}/></label><label>العبارة السفلية<input type="text" maxLength={60} placeholder="اتركها فارغة لإخفائها" value={scene.footerText??'معلومات للتثقيف ولا تغني عن استشارة الطبيب'} onChange={e=>setScene(old=>({...old,footerText:e.target.value}))}/></label><label>اللون المميز<input type="color" value={scene.accent} onChange={e=>setScene(old=>({...old,accent:e.target.value}))}/></label><label className="sceneupload">رفع خلفية<input type="file" accept="image/*" onChange={e=>uploadSceneBackground(e.target.files?.[0])}/></label><label className="dimcontrol">تعتيم الخلفية <input type="range" min="0" max="85" value={scene.dim} onChange={e=>setScene(old=>({...old,dim:+e.target.value}))}/><b>{scene.dim}%</b></label></div><div className="scenetoggles"><label><input type="checkbox" checked={scene.showBranding} onChange={e=>setScene(old=>({...old,showBranding:e.target.checked}))}/> العبارة العلوية</label><label><input type="checkbox" checked={scene.showSubtitle} onChange={e=>setScene(old=>({...old,showSubtitle:e.target.checked}))}/> عنوان الحلقة</label><label><input type="checkbox" checked={scene.showFooter} onChange={e=>setScene(old=>({...old,showFooter:e.target.checked}))}/> العبارة السفلية</label><label><input type="checkbox" checked={scene.showCard!==false} onChange={e=>setScene(old=>({...old,showCard:e.target.checked}))}/> البطاقة البيضاء</label><label><input type="checkbox" checked={Boolean(scene.showRoles)} onChange={e=>setScene(old=>({...old,showRoles:e.target.checked}))}/> صفة كل متحدث</label><button className="export" onClick={()=>{setScene({preset:'deep',accent:'#43d6b4',backgroundImage:'',showBranding:true,showSubtitle:true,showFooter:true,dim:48});void deleteSceneAsset()}}>إعادة ضبط المشهد</button></div></section><div className="visualbody"><div className="previewframe"><canvas ref={canvasRef} width={720} height={1280} aria-label="معاينة البرنامج المرئي لميد كاست"/><VisualPreview platforms={selectedLivePlatforms} people={people} title={episode} running={running||visualRecording} canvasRef={canvasRef} scene={scene}/><div className="previewoverlay"><span><i/> شاشة البرنامج</span><span>٩:١٦ · ٧٢٠×١٢٨٠</span></div></div><div className="visualcontrols"><div className="controltitle"><Video size={18}/><b>الإخراج النهائي</b></div><p>{visualStatus}</p><div className="visualstats"><span>الفيديو <b>٣٠ إطار/ثانية</b></span><span>الصوت <b>مداخل ممزوجة</b></span><span>التنسيق <b>9:16</b></span></div>{visualRecording?<div className="visual-record-actions"><button className="secondary" onClick={visualPaused?resumeVisualRecording:pauseVisualRecording}>{visualPaused?'استئناف الفيديو':'إيقاف مؤقت'}</button><button className="stop visualstop" onClick={stopVisualRecording}><CircleStop size={16}/> إنهاء وحفظ الفيديو</button></div>:<button className="record visualrecord" onClick={async()=>{if(!people.some(p=>streams.current[p.id]?.getAudioTracks().some(t=>t.readyState==='live'))){setVisualStatus('جارٍ توصيل ميكروفون المضيف أولاً…');await connect(people[0]);}await startVisualRecording();}}><Video size={16}/> بدء تسجيل الحلقة المرئية</button>}<small className="formatnote">يسجل مشهد الاستوديو وصور المشاركين ومؤشر المتحدث والصوت والموسيقى الاختيارية. يُحفظ الفيديو على الجهاز لتصديره وتعديله لاحقاً.</small></div></div></section>
   <section className="librarypanel videolibrary" id="video-library"><div className="paneltitle"><div><h3>فيديوهات الاستوديو المسجلة</h3><p>حلقات مرئية محفوظة على هذا الجهاز للتعديل وإنشاء المقاطع القصيرة</p></div><span className="capacity">{storedVideos.length} الفيديوهات</span></div>{storedVideos.length===0?<p className="emptylib">لا توجد فيديوهات بعد. سجّل البرنامج المرئي أعلاه وستُحفظ الحلقة هنا على الجهاز.</p>:<div className="savedlist">{storedVideos.map(item=><div className="saveditem" key={item.id}><span><b>{item.episode}</b><small>{item.mimeType||'video/webm'} · {(item.size/1024/1024).toFixed(1)} ميجابايت · {new Date(item.createdAt).toLocaleString()} · {formatTime(item.duration)}</small></span><span style={{display:'flex',gap:8}}><button className="export" onClick={()=>exportStoredVideo(item)}><Download size={13}/> حفظ على الهاتف</button><button className="export" onClick={()=>removeStoredVideo(item.id)}><Trash2 size={13}/> حذف</button></span></div>)}</div>}<small className="formatnote">تبقى الفيديوهات في التخزين المحلي للمتصفح حتى حذفها أو مسح بياناته. احفظ نسخة على هاتفك بانتظام، وتحقق من المساحة المتاحة قبل التسجيل الطويل.</small></section>
   <section className="clipeditor"><div className="paneltitle"><div><h3><Scissors size={16}/> محرر المقاطع القصيرة</h3><p>أنشئ مقطعاً من تسجيل محفوظ بتنسيق عمودي أو مربع أو أفقي.</p></div><span className="capacity"><Film size={15}/> معالجة محلية</span></div><div className="clipgrid"><label>التسجيل المصدر<select value={clipSourceId} onChange={e=>{setClipSourceId(e.target.value);const v=storedVideos.find(x=>x.id===e.target.value);if(v)setClipEnd(Math.min(30,v.duration||30))}}><option value="">اختر فيديو محفوظاً…</option>{storedVideos.map(v=><option value={v.id} key={v.id}>{v.episode} · {formatTime(v.duration)}</option>)}</select></label><label>البداية (بالثواني)<input type="number" min="0" step="0.5" value={clipStart} onChange={e=>setClipStart(Math.max(0,Number(e.target.value)))}/></label><label>النهاية (بالثواني)<input type="number" min="1" step="0.5" value={clipEnd} onChange={e=>setClipEnd(Math.max(0,Number(e.target.value)))}/></label><label>تنسيق الإخراج<select value={clipFormat} onChange={e=>setClipFormat(e.target.value as typeof clipFormat)}><option value="vertical">عمودي ٩:١٦ · مقاطع قصيرة</option><option value="square">مربع ١:١</option><option value="landscape">أفقي ١٦:٩</option></select></label></div><div className="clipactions"><p>{clipStatus}</p>{clipBusy?<button className="stop" onClick={cancelClip}>إلغاء المعالجة</button>:<button className="record" disabled={!storedVideos.length||!clipSourceId} onClick={()=>void createShortClip()}><Scissors size={15}/> إنشاء المقطع</button>}</div><small className="formatnote">يُنشئ هذا المحرر مقاطع ويب إم من الجزء المحدد. يحافظ التنسيق العمودي على المشهد الأصلي داخل إطار طولي. تصدير إم بي ٤ والتحرير المتقدم يحتاجان إلى محرك معالجة إضافي مستقبلاً.</small></section>
   <div className="bottomgrid"><section className="panel"><div className="paneltitle"><div><h3>مؤشر الجلسة</h3><p>نشاط الصوت المباشر في جميع القنوات</p></div><Activity size={18}/></div><div className="signal">{people.map(p=><div className="signalrow" key={p.id}><span>{p.name}</span><div><i style={{width:`${p.level}%`}}/></div><b>{p.active?(p.level>5?'نشط':'—'):'متوقف'}</b></div>)}</div></section><section className="panel"><div className="paneltitle"><div><h3>قائمة تجهيز الحلقة</h3><p>قبل بدء البث أو التسجيل</p></div><Headphones size={18}/></div><ul className="checklist"><li><span className="check">✓</span> تم إنشاء مساحة الحلقة</li><li><span className="check">✓</span> قنوات المشاركين الست متاحة</li><li><span className={people.some(p=>p.active)?'check':'pending'}>{people.some(p=>p.active)?'✓':'!'}</span> وصّل الميكروفونات واختبرها</li><li><span className={people.some(p=>p.image)?'check':'pending'}>{people.some(p=>p.image)?'✓':'!'}</span> أضف صور المشاركين</li><li><span className="check">✓</span> معاينة المشهد المرئي جاهزة</li></ul></section></div>

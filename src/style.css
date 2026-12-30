@@ -281,11 +281,13 @@ button{cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,backgr
 @media(max-width:700px){.main{padding:17px 12px 24px}.main header{align-items:flex-start}h1{font-size:24px}.episodebar{padding:15px;gap:11px}.studio{padding:14px}.channels{grid-template-columns:1fr}.channel{padding:15px}.visualstudio{padding:15px}.visualbody{grid-template-columns:1fr}.previewframe{width:min(100%,330px);max-height:590px}.visualcontrols{min-height:0}.visualstats{grid-template-columns:1fr}.visualstats span{display:flex}.visualstats b{display:inline;margin-top:0}.saveditem{gap:8px;flex-wrap:wrap}.saveditem>span:last-child{width:100%;display:flex;flex-wrap:wrap}.livepill{white-space:nowrap}}
 
 
+/* Cairo ships with the app (SIL OFL, see src/fonts/OFL.txt) so titles do not depend on Google Fonts */
+@font-face{font-family:'MedCairo';src:url('./fonts/Cairo.ttf') format('truetype');font-weight:200 1000;font-display:swap}
 /* MED CAST studio theme: dark, high contrast, one accent */
-:root{--mc-bg:#0b1d38;--mc-card:#10294b;--mc-card2:#163259;--mc-line:#2a4875;--mc-text:#ffffff;--mc-soft:#b9c9e0;--mc-accent:#2dd4c4;font-family:'Cairo','Tajawal',Tahoma,sans-serif;color:var(--mc-text);background:var(--mc-bg);color-scheme:dark}
+:root{--mc-bg:#0b1d38;--mc-card:#10294b;--mc-card2:#163259;--mc-line:#2a4875;--mc-text:#ffffff;--mc-soft:#b9c9e0;--mc-accent:#2dd4c4;font-family:'MedCairo','Cairo','Tajawal',Tahoma,sans-serif;color:var(--mc-text);background:var(--mc-bg);color-scheme:dark}
 body,.shell{background:var(--mc-bg);color:var(--mc-text)}
 .shell{background:radial-gradient(900px 420px at 50% -120px,#14463f66,transparent 70%),var(--mc-bg)}
-.shell h1,.shell h2,.shell h3,.shell h4,.shell .paneltitle h3,.shell .studiohead h3,.shell .controltitle b,.shell .recordstate b{color:var(--mc-text);font-family:'Cairo','Tajawal',Tahoma,sans-serif}
+.shell h1,.shell h2,.shell h3,.shell h4,.shell .paneltitle h3,.shell .studiohead h3,.shell .controltitle b,.shell .recordstate b{color:var(--mc-text);font-family:'MedCairo','Cairo','Tajawal',Tahoma,sans-serif}
 .shell h1{font-weight:900}
 .shell p,.shell small,.shell .crumb,.shell .fieldlabel,.shell .formatnote,.shell .emptylib{color:var(--mc-soft)}
 .shell .episodebar,.shell .musicpanel,.shell .masterpanel,.shell .librarypanel,.shell .studio,.shell .meetpanel,.shell .visualstudio,.shell .clipeditor,.shell .bottomgrid .panel{background:var(--mc-card);border:1px solid var(--mc-line);border-radius:20px;box-shadow:0 14px 40px #00000040;color:var(--mc-text)}
