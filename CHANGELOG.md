@@ -1,5 +1,9 @@
 # Changelog
 
+## Organised studio and online guests
+- Side menu with separate sections; hidden sections keep running.
+- Invitation link: guests get a studio-only screen with two-way audio (needs api/livekit/token.js).
+
 ## Smooth intro export
 - Intro video is built frame by frame (WebCodecs) and saved as a complete MP4; episode MP4 recordings are rewritten the same way.
 - Background music is separate from effects, with its own style and volume, and ducks under them.

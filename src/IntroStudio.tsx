@@ -40,7 +40,8 @@ export default function IntroStudio(){
     void document.fonts?.load('900 80px MedCairo','ميد كاست').catch(()=>{});
     const loop=()=>{
       const c=live.current,length=timeline(c).total||1,t=clock.current?Math.min(clock.current(),length-.001):((performance.now()/1000)%length);
-      drawIntro(ctx,Math.max(0,t),c,images.current);raf=requestAnimationFrame(loop);
+      // No need to animate the preview while its section is closed.
+      if(clock.current||!ctx.canvas.closest('.view-off'))drawIntro(ctx,Math.max(0,t),c,images.current);raf=requestAnimationFrame(loop);
     };
     loop();return()=>cancelAnimationFrame(raf);
   },[]);

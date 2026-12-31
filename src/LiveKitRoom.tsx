@@ -1,102 +1,160 @@
 import { useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
+import { shrinkImage, STAGE_TOPIC, LEVEL_TOPIC, type Stage } from './guestSync';
 
-type TokenResponse = { serverUrl: string; token: string; room: string; identity: string; expiresAt: number };
-type Props = { episode: string; onRemoteAudio: (id: string, track: MediaStreamTrack | null) => void };
+type TokenResponse = { serverUrl: string; token: string; error?: string; message?: string };
+export type RemoteGuest = { identity: string; name: string };
+type Props = {
+  episode: string;
+  stage: Stage;
+  levels: number[];
+  onRemoteAudio: (identity: string, id: string, track: MediaStreamTrack | null) => void;
+  onGuests: (guests: RemoteGuest[]) => void;
+  getHostTrack: () => Promise<MediaStreamTrack | null>;
+};
 
-export default function LiveKitRoomPanel({ episode, onRemoteAudio }: Props) {
+const random = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), n => 'abcdefghijkmnpqrstuvwxyz23456789'[n % 32]).join('');
+const ROOM_KEY = 'medcast-guest-room';
+const loadRoom = () => { try { return localStorage.getItem(ROOM_KEY) || 'medcast-' + random(); } catch { return 'medcast-' + random(); } };
+
+export default function LiveKitRoomPanel({ episode, stage, levels, onRemoteAudio, onGuests, getHostTrack }: Props) {
   const [password,setPassword]=useState('');
-  const [roomName,setRoomName]=useState('medcast-live-room');
+  const [roomName,setRoomName]=useState(loadRoom);
   const [displayName,setDisplayName]=useState('مضيف MED CAST');
-  const [status,setStatus]=useState('أدخل كلمة مرور الاستوديو للاتصال بغرفة البث.');
+  const [status,setStatus]=useState('اكتب كلمة مرور الاستوديو ثم ابدأ الغرفة.');
   const [connected,setConnected]=useState(false);
   const [busy,setBusy]=useState(false);
   const [micOn,setMicOn]=useState(false);
-  const [participants,setParticipants]=useState(0);
+  const [guests,setGuests]=useState<RemoteGuest[]>([]);
+  const [link,setLink]=useState('');
   const [error,setError]=useState('');
   const roomRef=useRef<Room|null>(null);
   const audioRef=useRef<HTMLDivElement|null>(null);
+  const micRef=useRef<MediaStreamTrack|null>(null);
+  const live=useRef({stage,levels,onRemoteAudio,onGuests});
+  live.current={stage,levels,onRemoteAudio,onGuests};
 
-  useEffect(()=>()=>{const room=roomRef.current;roomRef.current=null;if(room)void room.disconnect();},[]);
+  useEffect(()=>{try{localStorage.setItem(ROOM_KEY,roomName)}catch{/* storage unavailable */}},[roomName]);
+  useEffect(()=>()=>{const room=roomRef.current;roomRef.current=null;micRef.current?.stop();if(room)void room.disconnect();},[]);
+
+  // Sends the studio stage (names, pictures, design) to guests.
+  const sendStage=async(to?:string)=>{
+    const room=roomRef.current;if(!room||!room.remoteParticipants.size)return;
+    const current=live.current.stage;
+    const people=await Promise.all(current.people.map(async p=>({...p,image:await shrinkImage(p.image,480)})));
+    const scene={...current.scene,backgroundImage:await shrinkImage(String(current.scene.backgroundImage||''),900)};
+    try{await room.localParticipant.sendText(JSON.stringify({...current,people,scene}),{topic:STAGE_TOPIC,...(to?{destinationIdentities:[to]}:{})});}
+    catch(e){console.warn('stage not sent',e)}
+  };
+  const stageKey=JSON.stringify(stage);
+  useEffect(()=>{if(!connected)return;const timer=window.setTimeout(()=>void sendStage(),500);return()=>window.clearTimeout(timer);},[stageKey,connected]);
+  useEffect(()=>{
+    if(!connected)return;
+    const timer=window.setInterval(()=>{
+      const room=roomRef.current;if(!room||!room.remoteParticipants.size)return;
+      void room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(live.current.levels)),{reliable:false,topic:LEVEL_TOPIC}).catch(()=>{});
+    },120);
+    return()=>window.clearInterval(timer);
+  },[connected]);
+
+  const refreshGuests=(room:Room)=>{
+    const list=[...room.remoteParticipants.values()].map(p=>({identity:p.identity,name:p.name||'ضيف'}));
+    setGuests(list);live.current.onGuests(list);
+  };
+  const post=async(body:object)=>{
+    const response=await fetch('/api/livekit/token',{method:'POST',headers:{'content-type':'application/json','x-medcast-studio-password':password},body:JSON.stringify(body)});
+    const data=await response.json().catch(()=>({})) as Record<string,string>;
+    return {response,data};
+  };
+  const release=()=>{micRef.current?.stop();micRef.current=null;audioRef.current?.replaceChildren();setConnected(false);setMicOn(false);setLink('');setGuests([]);live.current.onGuests([]);};
+
+  const publishMic=async(room:Room)=>{
+    // Reuse the studio microphone when it is connected, so the phone opens it only once.
+    const track=await getHostTrack().catch(()=>null);
+    if(track){micRef.current=track;await room.localParticipant.publishTrack(track,{source:Track.Source.Microphone});}
+    else await room.localParticipant.setMicrophoneEnabled(true,{echoCancellation:true,noiseSuppression:true});
+    setMicOn(true);
+  };
 
   const connect=async()=>{
     if(busy||connected)return;
     setBusy(true);setError('');
     try{
-      const safeRoom=roomName.trim();
-      const safeName=displayName.trim();
+      const safeRoom=roomName.trim(),safeName=displayName.trim();
       if(!/^[a-zA-Z0-9_-]{3,64}$/.test(safeRoom))throw new Error('اسم الغرفة يجب أن يكون 3–64 حرفاً إنجليزياً أو رقماً أو _ أو -');
       if(!safeName)throw new Error('اكتب اسم المشارك.');
-      const identity='guest_'+Math.random().toString(36).slice(2,10);
-      setStatus('جارٍ فحص مفاتيح LiveKit واتصال الخادم…');
-      const diagnosticResponse=await fetch('/api/livekit/token',{method:'POST',headers:{'content-type':'application/json','x-medcast-studio-password':password},body:JSON.stringify({diagnostic:true})});
-      const diagnosticData=await diagnosticResponse.json() as {diagnostic?:string;message?:string};
-      if(!diagnosticResponse.ok||diagnosticData.diagnostic!=='passed')throw new Error(diagnosticData.message||'فشل فحص بيانات LiveKit.');
-      setStatus('المفاتيح مقبولة من LiveKit. جارٍ إصدار رمز دخول الغرفة…');
-      const response=await fetch('/api/livekit/token',{method:'POST',headers:{'content-type':'application/json','x-medcast-studio-password':password},body:JSON.stringify({room:safeRoom,identity,name:safeName})});
-      const data=await response.json() as TokenResponse & {error?:string;message?:string};
-      if(!response.ok)throw new Error(data.message||data.error||'تعذر إصدار رمز الاتصال. تحقق من كلمة مرور الاستوديو وإعدادات الخادم.');
+      setStatus('جارٍ الاتصال بالغرفة…');
+      let {response,data}=await post({room:safeRoom,identity:'host_'+random(),name:safeName});
+      // The optional guest password can still join, as before, without host powers.
+      if(response.status===403)({response,data}=await post({room:safeRoom,identity:'guest_'+random(),name:safeName}));
+      if(!response.ok)throw new Error(response.status===401?'كلمة المرور غير صحيحة.':data.message||data.error||'تعذر إصدار رمز الاتصال.');
+      const {serverUrl,token}=data as unknown as TokenResponse;
       const room=new Room({adaptiveStream:true,dynacast:true});
       roomRef.current=room;
-      room.on(RoomEvent.ParticipantConnected,()=>setParticipants(room.remoteParticipants.size));
-      room.on(RoomEvent.ParticipantDisconnected,()=>setParticipants(room.remoteParticipants.size));
+      room.on(RoomEvent.ParticipantConnected,p=>{refreshGuests(room);window.setTimeout(()=>void sendStage(p.identity),800);});
+      room.on(RoomEvent.ParticipantDisconnected,()=>refreshGuests(room));
       room.on(RoomEvent.TrackSubscribed,(track,publication,participant)=>{
-        if(track.kind===Track.Kind.Audio&&audioRef.current){
-          const element=track.attach();
-          element.autoplay=true;
-          element.dataset.participant=participant.identity;
-          audioRef.current.appendChild(element);
-          onRemoteAudio(publication.trackSid,track.mediaStreamTrack);
-        }
+        if(track.kind!==Track.Kind.Audio||!audioRef.current)return;
+        const element=track.attach();element.autoplay=true;audioRef.current.appendChild(element);
+        // The guest needs a studio slot before their audio is wired to it.
+        refreshGuests(room);
+        live.current.onRemoteAudio(participant.identity,publication.trackSid,track.mediaStreamTrack);
       });
-      room.on(RoomEvent.TrackUnsubscribed,(track,publication)=>{onRemoteAudio(publication.trackSid,null);track.detach().forEach(el=>el.remove());});
-      room.on(RoomEvent.Disconnected,()=>{setConnected(false);setMicOn(false);setParticipants(0);setStatus('انقطع الاتصال بالغرفة.');});
-      await room.connect(data.serverUrl,data.token);
-      setConnected(true);
-      setParticipants(room.remoteParticipants.size);
-      setStatus('تم الاتصال بالغرفة. فعّل الميكروفون عندما تكون مستعداً.');
-    }catch(e){setError(e instanceof Error?e.message:'حدث خطأ غير متوقع');setStatus('تعذر الاتصال');if(roomRef.current){await roomRef.current.disconnect();roomRef.current=null;}}
+      room.on(RoomEvent.TrackUnsubscribed,(track,publication,participant)=>{live.current.onRemoteAudio(participant.identity,publication.trackSid,null);track.detach().forEach(el=>el.remove());});
+      room.on(RoomEvent.Disconnected,()=>{if(roomRef.current!==room)return;roomRef.current=null;release();setStatus('انقطع الاتصال بالغرفة. ابدأها من جديد، ويبقى رابط الضيف صالحاً.');});
+      await room.connect(serverUrl,token);
+      await room.startAudio().catch(()=>{});
+      setConnected(true);refreshGuests(room);
+      const invite=await post({invite:true,room:safeRoom});
+      if(invite.response.ok&&invite.data.invite)setLink(`${location.origin}${location.pathname}#join=${invite.data.invite}`);
+      try{await publishMic(room);setStatus('الغرفة جاهزة وميكروفونك مفتوح.');}
+      catch{setStatus('الغرفة جاهزة، لكن تعذر فتح الميكروفون. تحقق من الإذن.');}
+      if(!invite.response.ok||!invite.data.invite)setError('لم يُنشأ رابط الدعوة. ارفع ملف api/livekit/token.js الجديد، واستعمل كلمة مرور الاستوديو لا كلمة الضيف.');
+    }catch(e){setError(e instanceof Error?e.message:'حدث خطأ غير متوقع');setStatus('تعذر الاتصال');const room=roomRef.current;roomRef.current=null;if(room)await room.disconnect();release();}
     finally{setBusy(false);}
   };
 
   const toggleMic=async()=>{
     const room=roomRef.current;if(!room)return;
     setBusy(true);setError('');
-    try{await room.localParticipant.setMicrophoneEnabled(!micOn);setMicOn(!micOn);setStatus(!micOn?'الميكروفون يعمل داخل الغرفة.':'تم إيقاف الميكروفون.');}
-    catch(e){setError(e instanceof Error?e.message:'تعذر تشغيل الميكروفون.');}
+    try{
+      if(micRef.current){micRef.current.enabled=!micOn;setMicOn(!micOn);}
+      else if(!micOn)await publishMic(room);
+      else{await room.localParticipant.setMicrophoneEnabled(false);setMicOn(false);}
+    }catch(e){setError(e instanceof Error?e.message:'تعذر تشغيل الميكروفون.');}
     finally{setBusy(false);}
   };
+  const disconnect=async()=>{const room=roomRef.current;roomRef.current=null;release();setStatus('تم إنهاء الغرفة.');if(room)await room.disconnect();};
+  const copy=async()=>{try{await navigator.clipboard.writeText(link);setStatus('نُسخ الرابط. أرسله للضيف.')}catch{setStatus('اضغط مطولاً على الرابط لنسخه.')}};
+  const share=()=>{const text=`دعوة لتسجيل حلقة «${episode}» في ميد كاست.\nافتح الرابط في متصفح Chrome، والبس سماعة:\n${link}`;
+    if(typeof navigator.share==='function')void navigator.share({text}).catch(()=>{});
+    else window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener')};
 
-  const disconnect=async()=>{
-    const room=roomRef.current;roomRef.current=null;
-    if(room)await room.disconnect();
-    setConnected(false);setMicOn(false);setParticipants(0);setStatus('تم إنهاء الاتصال بالغرفة.');
-  };
-
-  return <section style={{marginTop:18,padding:16,border:'1px solid rgba(110,210,190,.22)',borderRadius:16,background:'rgba(8,24,36,.72)',color:'#e8f4f3'}}>
-    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
-      <div><b style={{fontSize:16}}>اتصال الاستوديو المباشر · LiveKit</b><p style={{margin:'5px 0 0',fontSize:12,color:'#9db7bb'}}>غرفة WebRTC خاصة بالصوت والضيوف · {episode}</p></div>
-      <span style={{fontSize:11,color:connected?'#55d6a4':'#b7c7ca'}}>{connected?'● متصل بالغرفة':'○ غير متصل'}</span>
+  return <section className="guestroom">
+    <div className="guestroom-head">
+      <div><b>غرفة التسجيل أونلاين</b><p>أرسل رابطاً لضيفك، يدخل منه ويرى الاستديو فقط.</p></div>
+      <span className={connected?'guestroom-state on':'guestroom-state'}>{connected?'● متصل':'○ غير متصل'}</span>
     </div>
-    {!connected?<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10,marginTop:14}}>
-      <label style={{display:'grid',gap:6,fontSize:12}}>كلمة مرور الاستوديو أو الضيف<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="كلمة المرور التي أعددتها في Vercel" style={fieldStyle}/></label>
-      <label style={{display:'grid',gap:6,fontSize:12}}>اسم الغرفة<input value={roomName} onChange={e=>setRoomName(e.target.value)} style={fieldStyle}/></label>
-      <label style={{display:'grid',gap:6,fontSize:12}}>اسمك داخل الغرفة<input value={displayName} onChange={e=>setDisplayName(e.target.value)} style={fieldStyle}/></label>
-    </div>:<div style={{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center',marginTop:14}}>
-      <span style={pillStyle}>المشاركون الآخرون: {participants}</span>
-      <span style={pillStyle}>الميكروفون: {micOn?'مفتوح':'مغلق'}</span>
-    </div>}
-    <div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}>
-      {!connected?<button disabled={busy||!password.trim()} onClick={()=>void connect()} style={actionStyle}>{busy?'جارٍ الاتصال…':'اتصال بغرفة الاستوديو'}</button>:<><button disabled={busy} onClick={()=>void toggleMic()} style={actionStyle}>{micOn?'إيقاف الميكروفون':'تشغيل الميكروفون'}</button><button disabled={busy} onClick={()=>void disconnect()} style={secondaryStyle}>مغادرة الغرفة</button></>}
-    </div>
-    <p role="status" style={{fontSize:12,color:'#a9c2c4',margin:'12px 0 0'}}>{status}</p>
-    {error&&<p role="alert" style={{fontSize:12,color:'#ff9e9e',margin:'8px 0 0'}}>{error}</p>}
-    <div ref={audioRef} style={{display:'none'}}/>
-    <small style={{display:'block',marginTop:12,color:'#829da3',lineHeight:1.7}}>تُستخدم كلمة المرور لإصدار رمز مؤقت من الخادم ولا تُحفظ في المتصفح. اتصال الغرفة لا يعني بدء بث TikTok أو Facebook أو YouTube؛ يحتاج البث الخارجي إلى إعداد RTMP/Egress منفصل.</small>
+    {!connected?<>
+      <label>كلمة مرور الاستوديو<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+      <label>اسمك داخل الغرفة<input value={displayName} maxLength={40} onChange={e=>setDisplayName(e.target.value)}/></label>
+      <details><summary>خيارات الغرفة</summary>
+        <label>اسم الغرفة<input dir="ltr" value={roomName} onChange={e=>setRoomName(e.target.value)}/></label>
+        <button className="secondary" type="button" onClick={()=>setRoomName('medcast-'+random())}>غرفة جديدة برابط جديد</button>
+      </details>
+      <button className="record" disabled={busy||!password.trim()} onClick={()=>void connect()}>{busy?'جارٍ الاتصال…':'ابدأ الغرفة'}</button>
+    </>:<>
+      {link&&<div className="guestlink">
+        <b>رابط الضيف (صالح ٦ ساعات)</b>
+        <input readOnly dir="ltr" value={link} onFocus={e=>e.target.select()}/>
+        <div className="guestroom-actions"><button className="record" onClick={share}>إرسال الرابط</button><button className="secondary" onClick={()=>void copy()}>نسخ</button></div>
+      </div>}
+      <div className="guestlist">{guests.length?guests.map(g=><span key={g.identity}>● {g.name}</span>):<em>لم يدخل أحد بعد.</em>}</div>
+      <div className="guestroom-actions"><button className="secondary" disabled={busy} onClick={()=>void toggleMic()}>{micOn?'كتم ميكروفوني':'تشغيل ميكروفوني'}</button><button className="stop" onClick={()=>void disconnect()}>إنهاء الغرفة</button></div>
+    </>}
+    <p role="status">{status}</p>
+    {error&&<p role="alert">{error}</p>}
+    <div ref={audioRef} hidden/>
+    <small>البسوا سماعات لمنع الصدى. التسجيل يتم على هاتفك من قسم «مشهد الحلقة» أو «الميكروفونات». الغرفة لا تعني بثاً على TikTok.</small>
   </section>;
 }
-
-const fieldStyle:React.CSSProperties={width:'100%',boxSizing:'border-box',padding:'11px 12px',borderRadius:9,border:'1px solid #35515b',background:'#0d202b',color:'#edf8f5',outline:'none'};
-const actionStyle:React.CSSProperties={padding:'11px 16px',border:0,borderRadius:9,background:'#24a98a',color:'#06251f',fontWeight:700,cursor:'pointer'};
-const secondaryStyle:React.CSSProperties={padding:'11px 16px',border:'1px solid #54717a',borderRadius:9,background:'transparent',color:'#eaf4f2',cursor:'pointer'};
-const pillStyle:React.CSSProperties={padding:'7px 10px',borderRadius:20,background:'#163b3a',fontSize:12};
