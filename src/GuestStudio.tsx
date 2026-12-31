@@ -6,6 +6,10 @@ import { STAGE_TOPIC, LEVEL_TOPIC, type Stage } from './guestSync';
 type Phase='lobby'|'joining'|'room';
 const isHost=(p?:RemoteParticipant)=>!!p&&p.identity.startsWith('host_');
 
+// Light updates carry no pictures, so keep the ones that already arrived.
+const merge=(old:Stage|null,next:Stage):Stage=>!next.light||!old?next:{...next,
+  scene:{...next.scene,backgroundImage:old.scene.backgroundImage},
+  people:next.people.map(p=>({...p,image:old.people.find(o=>o.id===p.id&&o.name===p.name)?.image||''}))};
 // The only screen a guest sees: the studio stage, their microphone and a leave button.
 export default function GuestStudio({ invite }: { invite: string }) {
   const [phase,setPhase]=useState<Phase>('lobby');
@@ -47,7 +51,7 @@ export default function GuestStudio({ invite }: { invite: string }) {
       const room=new Room({adaptiveStream:true,dynacast:true});roomRef.current=room;
       const hostCheck=()=>setHostHere([...room.remoteParticipants.values()].some(isHost));
       // Only the host's messages may change what this screen shows.
-      room.registerTextStreamHandler(STAGE_TOPIC,(reader,from)=>{if(!from.identity.startsWith('host_'))return;void reader.readAll().then(text=>setStage(JSON.parse(text) as Stage)).catch(()=>{})});
+      room.registerTextStreamHandler(STAGE_TOPIC,(reader,from)=>{if(!from.identity.startsWith('host_'))return;void reader.readAll().then(text=>{const next=JSON.parse(text) as Stage;setStage(old=>merge(old,next))}).catch(()=>{})});
       room.on(RoomEvent.DataReceived,(payload,from,_kind,topic)=>{if(topic!==LEVEL_TOPIC||!isHost(from))return;try{setLevels(JSON.parse(new TextDecoder().decode(payload)) as number[])}catch{/* ignore a damaged packet */}});
       room.on(RoomEvent.ParticipantConnected,hostCheck);room.on(RoomEvent.ParticipantDisconnected,hostCheck);
       room.on(RoomEvent.TrackSubscribed,track=>{if(track.kind!==Track.Kind.Audio||!audioRef.current)return;const element=track.attach();element.autoplay=true;audioRef.current.appendChild(element)});
@@ -68,7 +72,9 @@ export default function GuestStudio({ invite }: { invite: string }) {
     catch{setError('تعذر تشغيل الميكروفون. تحقق من الإذن.')}
   };
 
-  if(phase!=='room')return <main className="guestpage">
+  // The audio players live outside both screens: the host's voice can arrive before the studio appears.
+  const speakers=<div key="speakers" ref={audioRef} hidden/>;
+  if(phase!=='room')return <><main className="guestpage">
     <div className="guestcard">
       <div className="guestmark">MED CAST</div>
       <h1>أنت مدعو لتسجيل حلقة</h1>
@@ -80,10 +86,10 @@ export default function GuestStudio({ invite }: { invite: string }) {
       {notice&&<p role="status">{notice}</p>}
       {error&&<p role="alert">{error}</p>}
     </div>
-  </main>;
+  </main>{speakers}</>;
 
   const people=(stage?.people||[]).map((p,i)=>({...p,device:'',gain:72,solo:false,level:levels[i]||0,recording:false}));
-  return <main className="guestpage inroom">
+  return <><main className="guestpage inroom">
     <div className="guesttop"><b>MED CAST</b>
       {stage?.recording?<span className="guestrec">● جارٍ التسجيل</span>:<span className="guestidle">{hostHere?'متصل بالمضيف':'بانتظار المضيف…'}</span>}</div>
     <div className="guestscreen">
@@ -96,6 +102,5 @@ export default function GuestStudio({ invite }: { invite: string }) {
       <button className={micOn?'secondary':'record'} onClick={()=>void toggleMic()}>{micOn?'كتم الميكروفون':'تشغيل الميكروفون'}</button>
       <button className="stop" onClick={()=>void leave('غادرت الاستديو.')}>مغادرة</button>
     </div>
-    <div ref={audioRef} hidden/>
-  </main>;
+  </main>{speakers}</>;
 }

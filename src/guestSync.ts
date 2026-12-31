@@ -1,6 +1,6 @@
 // What the host shares with guests so their screen shows the same studio stage.
 export type StagePerson={id:number;name:string;role:string;image:string;muted:boolean;active:boolean};
-export type Stage={title:string;scene:Record<string,unknown>;platforms:string[];people:StagePerson[];recording:boolean};
+export type Stage={title:string;scene:Record<string,unknown>;platforms:string[];people:StagePerson[];recording:boolean;light?:boolean};
 export const STAGE_TOPIC='mc-stage',LEVEL_TOPIC='mc-levels';
 
 // Pictures are made small before sending, so a slow connection still receives them.

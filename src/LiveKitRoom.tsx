@@ -15,6 +15,12 @@ type Props = {
 
 const random = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), n => 'abcdefghijkmnpqrstuvwxyz23456789'[n % 32]).join('');
 const ROOM_KEY = 'medcast-guest-room';
+const micProblem = (e: unknown) => {
+  const text = e instanceof Error ? `${e.name} ${e.message}` : String(e);
+  return /NotAllowed|Permission|denied/i.test(text)
+    ? 'الميكروفون ممنوع. افتح إعدادات الهاتف ← التطبيقات ← المتصفح (أو ميد كاست) ← الأذونات ← الميكروفون ← سماح، ثم اضغط «تشغيل ميكروفوني».'
+    : 'تعذر تشغيل الميكروفون: ' + text;
+};
 const loadRoom = () => { try { return localStorage.getItem(ROOM_KEY) || 'medcast-' + random(); } catch { return 'medcast-' + random(); } };
 
 export default function LiveKitRoomPanel({ episode, stage, levels, onRemoteAudio, onGuests, getHostTrack }: Props) {
@@ -38,16 +44,19 @@ export default function LiveKitRoomPanel({ episode, stage, levels, onRemoteAudio
   useEffect(()=>()=>{const room=roomRef.current;roomRef.current=null;micRef.current?.stop();if(room)void room.disconnect();},[]);
 
   // Sends the studio stage (names, pictures, design) to guests.
-  const sendStage=async(to?:string)=>{
+  // A light update has no pictures; the guest keeps the ones already received.
+  const sendStage=async(light=false)=>{
     const room=roomRef.current;if(!room||!room.remoteParticipants.size)return;
     const current=live.current.stage;
-    const people=await Promise.all(current.people.map(async p=>({...p,image:await shrinkImage(p.image,480)})));
-    const scene={...current.scene,backgroundImage:await shrinkImage(String(current.scene.backgroundImage||''),900)};
-    try{await room.localParticipant.sendText(JSON.stringify({...current,people,scene}),{topic:STAGE_TOPIC,...(to?{destinationIdentities:[to]}:{})});}
-    catch(e){console.warn('stage not sent',e)}
+    const people=await Promise.all(current.people.map(async p=>({...p,image:light?'':await shrinkImage(p.image,480)})));
+    const scene={...current.scene,backgroundImage:light?'':await shrinkImage(String(current.scene.backgroundImage||''),900)};
+    try{await room.localParticipant.sendText(JSON.stringify({...current,people,scene,light}),{topic:STAGE_TOPIC});}
+    catch(e){console.warn('stage not sent',e);setError('تعذر إرسال الاستديو للضيف: '+(e instanceof Error?e.message:'خطأ غير معروف'));}
   };
   const stageKey=JSON.stringify(stage);
   useEffect(()=>{if(!connected)return;const timer=window.setTimeout(()=>void sendStage(),500);return()=>window.clearTimeout(timer);},[stageKey,connected]);
+  // A guest who has only just arrived can miss a message, so the stage is repeated.
+  useEffect(()=>{if(!connected)return;const timer=window.setInterval(()=>void sendStage(true),3000);return()=>window.clearInterval(timer);},[connected]);
   useEffect(()=>{
     if(!connected)return;
     const timer=window.setInterval(()=>{
@@ -91,7 +100,7 @@ export default function LiveKitRoomPanel({ episode, stage, levels, onRemoteAudio
       const {serverUrl,token}=data as unknown as TokenResponse;
       const room=new Room({adaptiveStream:true,dynacast:true});
       roomRef.current=room;
-      room.on(RoomEvent.ParticipantConnected,p=>{refreshGuests(room);window.setTimeout(()=>void sendStage(p.identity),800);});
+      room.on(RoomEvent.ParticipantConnected,p=>{refreshGuests(room);[800,4000,10000].forEach(delay=>window.setTimeout(()=>void sendStage(),delay));});
       room.on(RoomEvent.ParticipantDisconnected,()=>refreshGuests(room));
       room.on(RoomEvent.TrackSubscribed,(track,publication,participant)=>{
         if(track.kind!==Track.Kind.Audio||!audioRef.current)return;
@@ -108,7 +117,7 @@ export default function LiveKitRoomPanel({ episode, stage, levels, onRemoteAudio
       const invite=await post({invite:true,room:safeRoom});
       if(invite.response.ok&&invite.data.invite)setLink(`${location.origin}${location.pathname}#join=${invite.data.invite}`);
       try{await publishMic(room);setStatus('الغرفة جاهزة وميكروفونك مفتوح.');}
-      catch{setStatus('الغرفة جاهزة، لكن تعذر فتح الميكروفون. تحقق من الإذن.');}
+      catch(e){setStatus('الغرفة جاهزة، لكن ميكروفونك لم يعمل.');setError(micProblem(e));}
       if(!invite.response.ok||!invite.data.invite)setError('لم يُنشأ رابط الدعوة. ارفع ملف api/livekit/token.js الجديد، واستعمل كلمة مرور الاستوديو لا كلمة الضيف.');
     }catch(e){setError(e instanceof Error?e.message:'حدث خطأ غير متوقع');setStatus('تعذر الاتصال');const room=roomRef.current;roomRef.current=null;if(room)await room.disconnect();release();}
     finally{setBusy(false);}
@@ -121,7 +130,7 @@ export default function LiveKitRoomPanel({ episode, stage, levels, onRemoteAudio
       if(micRef.current){micRef.current.enabled=!micOn;setMicOn(!micOn);}
       else if(!micOn)await publishMic(room);
       else{await room.localParticipant.setMicrophoneEnabled(false);setMicOn(false);}
-    }catch(e){setError(e instanceof Error?e.message:'تعذر تشغيل الميكروفون.');}
+    }catch(e){setError(micProblem(e));}
     finally{setBusy(false);}
   };
   const disconnect=async()=>{const room=roomRef.current;roomRef.current=null;release();setStatus('تم إنهاء الغرفة.');if(room)await room.disconnect();};

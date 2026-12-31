@@ -1,4 +1,4 @@
-const CACHE = 'medcast-shell-v0140';
+const CACHE = 'medcast-shell-v0142';
 const ROOT = new URL('./', self.registration.scope);
 const APP_SHELL = new URL('./index.html', ROOT).href;
 const CORE = [
