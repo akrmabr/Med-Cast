@@ -1,11 +1,39 @@
-import { timingSafeEqual } from "node:crypto";
-import { AccessToken, RoomServiceClient } from "livekit-server-sdk";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import * as livekit from "livekit-server-sdk";
+
+const { AccessToken, RoomServiceClient } = livekit;
+// 2 is the protocol number for a microphone, used if this SDK version does not export the enum.
+const MICROPHONE = livekit.TrackSource?.MICROPHONE ?? 2;
 
 const safeEqual = (provided, expected) => {
   const a = Buffer.from(provided || "");
   const b = Buffer.from(expected || "");
   return a.length === b.length && timingSafeEqual(a, b);
 };
+
+// Guest invitations are signed with a key derived from the LiveKit secret, so no new setting is needed.
+const INVITE_HOURS = 6;
+const sign = (value) => createHmac("sha256", process.env.LIVEKIT_API_SECRET).update("medcast-invite:" + value).digest("base64url");
+const toSocketUrl = (url) => (url.startsWith("wss://") ? url : "wss://" + url.replace("https://", "").replace("http://", ""));
+
+// A guest holding a valid invitation gets one room, microphone only, and no control over anything.
+async function joinWithInvite(body, res) {
+  const [room = "", expires = "", signature = ""] = String(body.join).split(".");
+  if (!/^[a-zA-Z0-9_-]{3,64}$/.test(room) || room === "medcast-program" || !safeEqual(signature, sign(room + "." + expires))) {
+    return res.status(401).json({ error: "رابط الدعوة غير صحيح. اطلب من المضيف رابطاً جديداً." });
+  }
+  if (!(Number(expires) > Date.now() / 1000)) {
+    return res.status(401).json({ error: "انتهت صلاحية رابط الدعوة. اطلب من المضيف رابطاً جديداً." });
+  }
+  const identity = typeof body.identity === "string" ? body.identity.trim() : "";
+  const name = typeof body.name === "string" ? body.name.trim().slice(0, 40) : "";
+  if (!/^guest_[a-zA-Z0-9_-]{3,58}$/.test(identity) || !name) {
+    return res.status(400).json({ error: "اكتب اسمك أولاً." });
+  }
+  const accessToken = new AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, { identity, name, ttl: "10m" });
+  accessToken.addGrant({ roomJoin: true, room, canPublish: true, canPublishSources: [MICROPHONE], canSubscribe: true, canPublishData: false });
+  return res.status(200).json({ serverUrl: toSocketUrl(process.env.LIVEKIT_URL), token: await accessToken.toJwt(), room, identity });
+}
 
 const getLiveKitHost = (value) => {
   const trimmed = value.trim().replace(/\/$/, "");
@@ -41,6 +69,18 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: "LiveKit service is not fully configured." });
   }
 
+  let body = req.body;
+  if (typeof body === "string") {
+    try { body = JSON.parse(body); } catch { body = null; }
+  }
+  if (typeof body?.join === "string") {
+    try { return await joinWithInvite(body, res); }
+    catch (error) {
+      console.error("LiveKit guest token failed:", error?.name || "Error");
+      return res.status(500).json({ error: "تعذر إصدار دخول الضيف." });
+    }
+  }
+
   const suppliedPassword = req.headers["x-medcast-studio-password"];
   const supplied = typeof suppliedPassword === "string" ? suppliedPassword : "";
   const isHost = safeEqual(supplied, MEDCAST_STUDIO_PASSWORD);
@@ -50,9 +90,15 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: "Studio authorization failed." });
   }
 
-  let body = req.body;
-  if (typeof body === "string") {
-    try { body = JSON.parse(body); } catch { body = null; }
+  // Only the studio password can create invitations.
+  if (body?.invite === true) {
+    const invited = typeof body.room === "string" ? body.room.trim() : "";
+    if (!isHost) return res.status(403).json({ error: "Only the studio host can invite guests." });
+    if (!/^[a-zA-Z0-9_-]{3,64}$/.test(invited) || invited === "medcast-program") {
+      return res.status(400).json({ error: "Invalid room name." });
+    }
+    const expires = Math.floor(Date.now() / 1000) + INVITE_HOURS * 3600;
+    return res.status(200).json({ invite: invited + "." + expires + "." + sign(invited + "." + expires), expiresAt: expires });
   }
 
   // Authenticated diagnostic: asks LiveKit's own Room Service to validate the
