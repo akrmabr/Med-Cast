@@ -393,3 +393,19 @@ body,.shell{background:var(--mc-bg);color:var(--mc-text)}
 .guestcard h1{color:var(--mc-text)}
 .guestroom-head b{font-size:17px}
 .guestpage .guesttop b{letter-spacing:2px}
+#mc-toast{position:fixed;z-index:999;right:12px;left:12px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;background:#12304f;color:#fff;border:1px solid #2dd4c4;border-radius:16px;padding:12px 14px;font-size:14px;direction:rtl}
+#mc-toast span{flex:1;line-height:1.7}
+#mc-toast button{border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:800;background:#2dd4c4;color:#04231c}
+
+/* Audience options */
+.audiencebox{margin-top:14px;border-top:1px solid var(--mc-line);padding-top:6px}
+.guestroom label.optrow{flex-direction:row;align-items:center;gap:10px;margin:0;padding:9px 0;cursor:pointer}
+.shell .guestroom label.optrow input{width:22px;height:22px;padding:0;flex:0 0 22px}
+.guestroom label.optrow.sub{padding-right:28px}
+.roomperson{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;background:var(--mc-card2);border-radius:14px;padding:8px 10px}
+.guestlist .roomperson span{flex:1;background:none;padding:0}
+.roomperson img,.guestcard .filebutton img{width:38px;height:38px;border-radius:50%;object-fit:cover}
+.guestroom .roomperson button,.guestroom .roomperson .filebutton{padding:8px 12px;font-size:12px;border-radius:10px;flex:0 0 auto}
+.filebutton{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:1px solid var(--mc-line);background:#1c2836;color:var(--mc-text);border-radius:14px;padding:13px 18px;font-weight:800}
+.guestroom label.filebutton,.guestcard label.filebutton{flex-direction:row;margin:0;text-align:center}
+.filebutton{position:relative;overflow:hidden}.filebutton input,.shell .guestroom .filebutton input,.guestcard .filebutton input{position:absolute;width:1px;height:1px;padding:0;opacity:0;pointer-events:none}

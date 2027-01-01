@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {drawIntro,buildSound,timeline,PALETTE,THEMES,W,H,TAIL,type IntroConfig,type Look,type Guest} from './introEngine';
 import {canExport,exportIntro} from './exportVideo';
 import {toStandardMp4} from './mp4';
+import {saveFile} from './saveFile';
 
 const emptyGuest:Guest={name:'',specialty:'',line:'',photo:''};
 const base={brand:'ميد كاست',brandLatin:'MED CAST',tagline:'بودكاست طبي بالعربي',footer:'للتثقيف الصحي ولا يغني عن استشارة الطبيب',speed:1,fxVolume:80,musicVolume:30};
@@ -139,7 +140,7 @@ export default function IntroStudio(){
         </div>
         {state==='making'&&<progress max={1} value={progress}/>}
         {message&&<p role="status">{message}</p>}
-        {video&&<div className="introresult"><video src={video.url} controls playsInline/><div className="introactions"><a className="export" href={video.url} download={video.name}>حفظ الفيديو</a>{typeof navigator.share==='function'&&<button className="export" onClick={()=>void share()}>مشاركة</button>}</div></div>}
+        {video&&<div className="introresult"><video src={video.url} controls playsInline/><div className="introactions"><button className="export" onClick={()=>void saveFile(video.file,video.name)}>حفظ الفيديو</button>{typeof navigator.share==='function'&&<button className="export" onClick={()=>void share()}>مشاركة</button>}</div></div>}
       </div>
       <fieldset className="introform" disabled={locked}>
         <div className="introactions"><button className="export" onClick={()=>setConfig(old=>({...GUEST,look:old.look}))}>قالب إعلان ضيف</button><button className="export" onClick={()=>setConfig(old=>({...PROMO,look:old.look}))}>قالب إعلان البرنامج</button></div>

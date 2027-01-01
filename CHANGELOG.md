@@ -1,5 +1,11 @@
 # Changelog
 
+## إصلاح التطبيق المثبت وإضافات الغرفة
+
+- حفظ الفيديو داخل تطبيق APK في مجلد Documents/MEDCAST، وإذن الميكروفون المفقود (يحتاج APK جديداً).
+- اختيار جودة الفيديو 1080×1920.
+- خيارات إضافية (مغلقة افتراضياً): رابط الجمهور، التفاعل بالصورة العائمة، رفع اليد والمشاركة بالصوت، صور الضيف والجمهور، إزالة المشاركين.
+
 ## Organised studio and online guests
 - Side menu with separate sections; hidden sections keep running.
 - Invitation link: guests get a studio-only screen with two-way audio (needs api/livekit/token.js).
