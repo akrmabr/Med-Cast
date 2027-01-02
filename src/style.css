@@ -412,3 +412,5 @@ body,.shell{background:var(--mc-bg);color:var(--mc-text)}
 
 .soundcheck{display:flex;align-items:center;gap:10px;width:100%;font-size:12px}.soundcheck i{flex:1;height:10px;border-radius:99px;background:#ffffff1f;overflow:hidden;direction:ltr}.soundcheck em{display:block;height:100%;background:#35e0b8;transition:width .3s}
 .soundalert{width:100%;margin:6px 0;padding:10px 12px;border-radius:12px;background:#b3261e;color:#fff;font-size:13px;line-height:1.8;font-weight:700}.recfloat{flex-wrap:wrap}
+
+.mictestlink{display:inline-block;padding:9px 14px;border-radius:10px;border:1px solid #2dd4c4;color:#2dd4c4;font-size:13px;font-weight:700;text-decoration:none}

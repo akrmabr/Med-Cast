@@ -1,4 +1,4 @@
-const CACHE = 'medcast-shell-v0147';
+const CACHE = 'medcast-shell-v0148';
 // Google Fonts live in their own cache so that app updates do not download them again.
 const FONTS = 'medcast-fonts-v1';
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
@@ -8,7 +8,8 @@ const CORE = [
   './manifest.webmanifest',
   './medcast-icon-192.png',
   './medcast-icon-512.png',
-  './medcast-icon.svg'
+  './medcast-icon.svg',
+  './mictest.html'
 ].map(path => new URL(path, ROOT).href);
 
 const matches = (text, pattern, base) =>
@@ -99,7 +100,8 @@ self.addEventListener('fetch', event => {
   }
   if (url.origin !== self.location.origin) return;
 
-  if (request.mode === 'navigate') {
+  // Only the studio page itself is treated as the app; other pages load as they are.
+  if (request.mode === 'navigate' && (url.pathname === ROOT.pathname || url.pathname === new URL(APP_SHELL).pathname)) {
     event.respondWith(openPage(event));
     return;
   }
