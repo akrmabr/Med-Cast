@@ -21,8 +21,8 @@ const toSocketUrl = (url) => (url.startsWith("wss://") ? url : "wss://" + url.re
 // A valid link gives one room and no control over it. Guests may speak; the audience only listens until the host allows it.
 async function joinWithInvite(body, res) {
   const audience = typeof body.watch === "string";
-  const [room = "", expires = "", signature = ""] = String(audience ? body.watch : body.join).split(".");
-  if (!/^[a-zA-Z0-9_-]{3,64}$/.test(room) || room === "medcast-program" || !safeEqual(signature, sign(room + "." + expires, audience ? AUDIENCE : undefined))) {
+  const [room = "", expires = "", key = "", signature = ""] = String(audience ? body.watch : body.join).split(".");
+  if (!/^[a-zA-Z0-9_-]{3,64}$/.test(room) || room === "medcast-program" || !safeEqual(signature, sign(room + "." + expires + "." + key, audience ? AUDIENCE : undefined))) {
     return res.status(401).json({ error: "رابط الدعوة غير صحيح. اطلب من المضيف رابطاً جديداً." });
   }
   if (!(Number(expires) > Date.now() / 1000)) {
@@ -32,6 +32,18 @@ async function joinWithInvite(body, res) {
   const name = typeof body.name === "string" ? body.name.trim().slice(0, 40) : "";
   if (!(audience ? /^aud_[a-zA-Z0-9_-]{3,58}$/ : /^guest_[a-zA-Z0-9_-]{3,58}$/).test(identity) || !name) {
     return res.status(400).json({ error: "اكتب اسمك أولاً." });
+  }
+  // A link works only while the host is in the room and has not stopped it.
+  const rooms = roomService();
+  const present = await rooms.listParticipants(room).catch(() => []);
+  if (!present.some((person) => person.identity.startsWith("host_"))) {
+    return res.status(403).json({ error: "المضيف ليس في الغرفة الآن. انتظر حتى يبدأها ثم حاول مرة أخرى." });
+  }
+  const [current] = await rooms.listRooms([room]);
+  let links = {};
+  try { links = JSON.parse(current?.metadata || "{}"); } catch { links = {}; }
+  if (!key || links[audience ? "watch" : "guest"] !== key) {
+    return res.status(403).json({ error: "أوقف المضيف هذا الرابط. اطلب منه رابطاً جديداً." });
   }
   const accessToken = new AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, { identity, name, ttl: "10m" });
   accessToken.addGrant({ roomJoin: true, room, canPublish: !audience, canPublishSources: [MICROPHONE], canSubscribe: true, canPublishData: true });
@@ -44,6 +56,9 @@ const getLiveKitHost = (value) => {
   if (trimmed.startsWith("ws://")) return "http://" + trimmed.slice(5);
   return trimmed;
 };
+
+const roomService = () => new RoomServiceClient(getLiveKitHost(process.env.LIVEKIT_URL), process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET);
+const linkKey = (value) => (typeof value === "string" && /^[a-zA-Z0-9]{8,40}$/.test(value) ? value : "");
 
 export default async function handler(req, res) {
   if (req.method === "GET") {
@@ -112,6 +127,20 @@ export default async function handler(req, res) {
     }
   }
 
+  // The host records which links are open right now.
+  if (body?.links) {
+    const where = typeof body.room === "string" ? body.room.trim() : "";
+    if (!isHost) return res.status(403).json({ error: "Only the studio host can manage the room." });
+    if (!/^[a-zA-Z0-9_-]{3,64}$/.test(where)) return res.status(400).json({ error: "Invalid room name." });
+    try {
+      await roomService().updateRoomMetadata(where, JSON.stringify({ guest: linkKey(body.links.guest), watch: linkKey(body.links.watch) }));
+      return res.status(200).json({ done: true });
+    } catch (error) {
+      console.error("LiveKit link update failed:", error?.name || "Error");
+      return res.status(502).json({ error: "تعذر تغيير الرابط." });
+    }
+  }
+
   // Only the studio password can create invitations.
   if (body?.invite === true) {
     const invited = typeof body.room === "string" ? body.room.trim() : "";
@@ -120,8 +149,10 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "Invalid room name." });
     }
     const expires = Math.floor(Date.now() / 1000) + INVITE_HOURS * 3600;
-    const value = invited + "." + expires;
-    return res.status(200).json({ invite: value + "." + sign(value), watch: value + "." + sign(value, AUDIENCE), expiresAt: expires });
+    // A stopped link gets a key that matches nothing.
+    const guestValue = invited + "." + expires + "." + (linkKey(body.keys?.guest) || "stopped");
+    const watchValue = invited + "." + expires + "." + (linkKey(body.keys?.watch) || "stopped");
+    return res.status(200).json({ invite: guestValue + "." + sign(guestValue), watch: watchValue + "." + sign(watchValue, AUDIENCE), expiresAt: expires });
   }
 
   // Authenticated diagnostic: asks LiveKit's own Room Service to validate the
