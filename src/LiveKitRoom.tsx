@@ -39,6 +39,7 @@ export default function LiveKitRoomPanel({ episode, stage, levels, onRemoteAudio
   const [displayName,setDisplayName]=useState('مضيف MED CAST');
   const [status,setStatus]=useState('اكتب كلمة مرور الاستوديو ثم ابدأ الغرفة.');
   const [connected,setConnected]=useState(false);
+  const [blocked,setBlocked]=useState(false);
   const [busy,setBusy]=useState(false);
   const [micOn,setMicOn]=useState(false);
   const [guests,setGuests]=useState<RemoteGuest[]>([]);
@@ -174,9 +175,11 @@ export default function LiveKitRoomPanel({ episode, stage, levels, onRemoteAudio
         live.current.onRemoteAudio(participant.identity,publication.trackSid,track.mediaStreamTrack);
       });
       room.on(RoomEvent.TrackUnsubscribed,(track,publication,participant)=>{live.current.onRemoteAudio(participant.identity,publication.trackSid,null);track.detach().forEach(el=>el.remove());});
+      // Without this the browser may keep the guest silent on the host's phone.
+      room.on(RoomEvent.AudioPlaybackStatusChanged,()=>setBlocked(!room.canPlaybackAudio));
       room.on(RoomEvent.Disconnected,()=>{if(roomRef.current!==room)return;roomRef.current=null;release();setStatus('انقطع الاتصال بالغرفة. ابدأها من جديد، ويبقى رابط الضيف صالحاً.');});
       await room.connect(serverUrl,token);
-      await room.startAudio().catch(()=>{});
+      await room.startAudio().catch(()=>{});setBlocked(!room.canPlaybackAudio);
       setConnected(true);refreshGuests(room);
       const invite=await post({invite:true,room:safeRoom});
       if(invite.response.ok&&invite.data.invite)setLink(`${location.origin}${location.pathname}#join=${invite.data.invite}`);
@@ -252,6 +255,7 @@ export default function LiveKitRoomPanel({ episode, stage, levels, onRemoteAudio
           <button className="stop" onClick={()=>void remove(p.identity)}>إزالة</button></div>)}</div>
       </>}
     </details>
+    {blocked&&connected&&<button className="record" onClick={()=>void roomRef.current?.startAudio().then(()=>setBlocked(false)).catch(()=>{})}>🔊 اضغط لسماع الضيف</button>}
     <p role="status">{status}</p>
     {error&&<p role="alert">{error}</p>}
     <div ref={audioRef} hidden/>

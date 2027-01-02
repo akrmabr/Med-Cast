@@ -409,3 +409,6 @@ body,.shell{background:var(--mc-bg);color:var(--mc-text)}
 .filebutton{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:1px solid var(--mc-line);background:#1c2836;color:var(--mc-text);border-radius:14px;padding:13px 18px;font-weight:800}
 .guestroom label.filebutton,.guestcard label.filebutton{flex-direction:row;margin:0;text-align:center}
 .filebutton{position:relative;overflow:hidden}.filebutton input,.shell .guestroom .filebutton input,.guestcard .filebutton input{position:absolute;width:1px;height:1px;padding:0;opacity:0;pointer-events:none}
+
+.soundcheck{display:flex;align-items:center;gap:10px;width:100%;font-size:12px}.soundcheck i{flex:1;height:10px;border-radius:99px;background:#ffffff1f;overflow:hidden;direction:ltr}.soundcheck em{display:block;height:100%;background:#35e0b8;transition:width .3s}
+.soundalert{width:100%;margin:6px 0;padding:10px 12px;border-radius:12px;background:#b3261e;color:#fff;font-size:13px;line-height:1.8;font-weight:700}.recfloat{flex-wrap:wrap}

@@ -1,4 +1,4 @@
-const CACHE = 'medcast-shell-v0145';
+const CACHE = 'medcast-shell-v0146';
 // Google Fonts live in their own cache so that app updates do not download them again.
 const FONTS = 'medcast-fonts-v1';
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
