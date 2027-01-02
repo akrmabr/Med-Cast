@@ -1,6 +1,6 @@
 // Messages between the host and the room, and the rules for what the host accepts from others.
 export const HOST_TOPIC='mc-host',UP_TOPIC='mc-up';
-export type RoomConfig={t:'config';react:boolean;hand:boolean;photos:boolean;guestPhoto:boolean;speakers:{name:string;photo:string}[]};
+export type RoomConfig={t:'config';react:boolean;hand:boolean;photos:boolean;guestPhoto:boolean;speakers:{id:string;name:string}[]};
 export const safePhoto=(value:unknown)=>typeof value==='string'&&value.length<14500&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value)?value:'';
 export const encode=(data:object)=>new TextEncoder().encode(JSON.stringify(data));
 export function decode(bytes:Uint8Array):Record<string,unknown>|null{

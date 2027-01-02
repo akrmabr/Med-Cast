@@ -5,6 +5,7 @@ const floating:(Face&{born:number;lane:number})[]=[],images=new Map<string,HTMLI
 let speakers:Face[]=[],lane=0;
 export function addFloater(face:Face){if(floating.length>=10)floating.shift();floating.push({...face,born:performance.now(),lane:lane++%3})}
 export function setSpeakers(faces:Face[]){speakers=faces}
+export const speakerCount=()=>speakers.length;
 export function clearFaces(){floating.length=0;speakers=[]}
 function face(ctx:CanvasRenderingContext2D,f:Face,x:number,y:number,r:number){
   let img=f.photo?images.get(f.photo):undefined;
@@ -23,5 +24,10 @@ export function drawFaces(ctx:CanvasRenderingContext2D,now:number){
     const p=Math.max(0,(now-f.born)/5000),x=(f.lane%2?720-66-(f.lane>>1)*80:66)+Math.sin(p*7+f.lane)*12;
     ctx.save();ctx.globalAlpha=Math.min(1,p*6,(1-p)*3);face(ctx,f,x,1060-p*480,34+Math.min(1,p*5)*6);ctx.restore();
   });
-  speakers.forEach((f,i)=>face(ctx,f,64+i*108,96,40));
+  // Everyone allowed to speak, centred in the bottom strip: one row of large faces, or two of smaller ones.
+  const shown=speakers.slice(0,14),perRow=7,rows=Math.ceil(shown.length/perRow),r=rows>1?27:38,gap=98;
+  shown.forEach((f,i)=>{
+    const row=Math.floor(i/perRow),inRow=Math.min(perRow,shown.length-row*perRow),x=360+((inRow-1)/2-(i%perRow))*gap;
+    face(ctx,f,x,(rows>1?1135:1175)+row*84,r);
+  });
 }

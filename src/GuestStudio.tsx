@@ -66,6 +66,7 @@ export default function GuestStudio({ invite, audience=false }: { invite: string
       const data=await response.json().catch(()=>({})) as {serverUrl?:string;token?:string;error?:string};
       if(!response.ok||!data.token||!data.serverUrl)throw new Error(data.error&&/[\u0600-\u06FF]/.test(data.error)?data.error:'تعذر الدخول. اطلب من المضيف رابطاً جديداً.');
       const room=new Room({adaptiveStream:true,dynacast:true});roomRef.current=room;
+      const faces=new Map<string,string>();
       const hostCheck=()=>setHostHere([...room.remoteParticipants.values()].some(isHost));
       // Only the host's messages may change what this screen shows.
       room.registerTextStreamHandler(STAGE_TOPIC,(reader,from)=>{if(!from.identity.startsWith('host_'))return;void reader.readAll().then(text=>{const next=JSON.parse(text) as Stage;setStage(old=>merge(old,next))}).catch(()=>{})});
@@ -73,8 +74,9 @@ export default function GuestStudio({ invite, audience=false }: { invite: string
         if(!isHost(from))return;
         if(topic===LEVEL_TOPIC){try{setLevels(JSON.parse(new TextDecoder().decode(payload)) as number[])}catch{/* ignore a damaged packet */}return}
         if(topic!==HOST_TOPIC)return;const message=decode(payload);if(!message)return;
-        if(message.t==='float')addFloater({name:String(message.name||''),photo:safePhoto(message.photo)});
-        else if(message.t==='config'){const next=message as unknown as RoomConfig;setConfig(next);if(!next.hand)setHand(false);setSpeakers((next.speakers||[]).map(s=>({name:String(s.name),photo:safePhoto(s.photo)})))}
+        if(message.t==='face')faces.set(String(message.id),safePhoto(message.photo));
+        else if(message.t==='float')addFloater({name:String(message.name||''),photo:safePhoto(message.photo)});
+        else if(message.t==='config'){const next=message as unknown as RoomConfig;setConfig(next);if(!next.hand)setHand(false);setSpeakers((next.speakers||[]).map(s=>({name:String(s.name),photo:faces.get(String(s.id))||''})))}
       });
       room.on(RoomEvent.ParticipantPermissionsChanged,(_old,who)=>{
         if(!audience||who.identity!==room.localParticipant.identity)return;

@@ -76,11 +76,16 @@ function boxes(v:DataView,from:number,to:number){
   return list;
 }
 export async function toStandardMp4(blob:Blob):Promise<Blob>{
-  if(!blob.type.includes('mp4'))return blob;
+  const tracks=await readFragmented(blob);
+  return tracks?buildMp4(tracks):blob;
+}
+// The tracks of a MediaRecorder MP4, or null when the file is not one.
+export async function readFragmented(blob:Blob):Promise<Track[]|null>{
+  if(!blob.type.includes('mp4'))return null;
   const bytes=new Uint8Array(await blob.arrayBuffer()),v=new DataView(bytes.buffer),top=boxes(v,0,bytes.length);
-  if(!top.some(b=>b.type==='moof'))return blob;
+  if(!top.some(b=>b.type==='moof'))return null;
   const child=(b:Box,type:string)=>boxes(v,b.body,b.end).find(x=>x.type===type);
-  const moov=top.find(b=>b.type==='moov');if(!moov)return blob;
+  const moov=top.find(b=>b.type==='moov');if(!moov)return null;
   type Read=Track&{id:number;time:number;defaults:number[]};
   const tracks:Read[]=boxes(v,moov.body,moov.end).filter(b=>b.type==='trak').map(trak=>{
     const tkhd=child(trak,'tkhd')!,mdia=child(trak,'mdia')!,mdhd=child(mdia,'mdhd')!,hdlr=child(mdia,'hdlr')!,stsd=child(child(child(mdia,'minf')!,'stbl')!,'stsd')!;
@@ -119,5 +124,5 @@ export async function toStandardMp4(blob:Blob):Promise<Blob>{
       previousEnd=data;
     }
   }
-  return buildMp4(tracks);
+  return tracks;
 }
